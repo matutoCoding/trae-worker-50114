@@ -49,6 +49,10 @@ export default function Finance() {
   }));
   const maxIncome = Math.max(...incomeByCategory.map((e) => e.amount), 1);
 
+  const sortedDates = filteredTx.map(t => t.date).sort();
+  const reportStartDate = sortedDates[0] || '';
+  const reportEndDate = sortedDates[sortedDates.length - 1] || '';
+
   return (
     <div className="animate-fade-in">
       <PageHeader
@@ -271,7 +275,7 @@ export default function Finance() {
                   <div className="text-center mb-8">
                     <h4 className="font-song text-2xl font-bold text-ink-800">传统戏曲剧团财务报表</h4>
                     <p className="text-ink-500 mt-2">
-                      报告期间：{formatDate(transactions[transactions.length - 1]?.date || '')} ~ {formatDate(transactions[0]?.date || '')}
+                      报告期间：{formatDate(reportStartDate)} ~ {formatDate(reportEndDate)}
                     </p>
                   </div>
                   <div className="grid grid-cols-3 gap-6 max-w-3xl mx-auto">

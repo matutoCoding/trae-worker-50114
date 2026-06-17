@@ -8,7 +8,6 @@ import {
   PieChart,
   BarChart3,
   CheckCircle2,
-  Clock,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import PageHeader from '@/components/ui/PageHeader';
@@ -16,13 +15,36 @@ import StatCard from '@/components/ui/StatCard';
 import StatusTag from '@/components/ui/StatusTag';
 import { formatCurrency } from '@/utils/format';
 
+const TIER_CONFIG = [
+  { key: 'VIP', color: '#C41E3A', bgClass: 'bg-vermilion-500' },
+  { key: '甲座', color: '#D4AF37', bgClass: 'bg-gold-400' },
+  { key: '乙座', color: '#4F7942', bgClass: 'bg-bamboo-400' },
+  { key: '丙座', color: '#1F305E', bgClass: 'bg-indigo-400' },
+] as const;
+
 export default function Ticketing() {
-  const { tickets, performances } = useAppStore();
+  const { tickets, settleTicket } = useAppStore();
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [settledConfirm, setSettledConfirm] = useState<string | null>(null);
 
   const totalTickets = tickets.reduce((sum, t) => sum + t.quantitySold, 0);
   const totalRevenue = tickets.reduce((sum, t) => sum + t.price * t.quantitySold * t.splitRatio, 0);
   const settled = tickets.filter((t) => t.settlementStatus === '已结算').length;
+  const totalTicketValue = tickets.reduce((sum, t) => sum + t.price * t.quantitySold, 0);
+
+  const tierData = TIER_CONFIG.map((tier) => {
+    const tierTickets = tickets.filter((t) => t.priceTier === tier.key);
+    const tierValue = tierTickets.reduce((sum, t) => sum + t.price * t.quantitySold, 0);
+    const percentage = totalTicketValue > 0 ? (tierValue / totalTicketValue) * 100 : 0;
+    return { ...tier, value: tierValue, percentage };
+  });
+
+  let cumOffset = 0;
+  const donutSegments = tierData.map((tier) => {
+    const seg = { ...tier, offset: cumOffset };
+    cumOffset += tier.percentage;
+    return seg;
+  });
 
   const performanceGroups = tickets.reduce((acc, t) => {
     if (!acc[t.performanceId]) {
@@ -54,6 +76,12 @@ export default function Ticketing() {
 
   const maxChannelTickets = Math.max(...channelData.map((c) => c.tickets), 1);
 
+  const handleSettle = (ticketId: string) => {
+    settleTicket(ticketId);
+    setSettledConfirm(ticketId);
+    setTimeout(() => setSettledConfirm(null), 2000);
+  };
+
   return (
     <div className="animate-fade-in">
       <PageHeader
@@ -66,7 +94,7 @@ export default function Ticketing() {
         <StatCard title="已售票数" value={totalTickets} icon={Ticket} color="vermilion" />
         <StatCard title="分账收入" value={formatCurrency(totalRevenue)} icon={DollarSign} color="gold" />
         <StatCard title="合作渠道" value={channels.length} icon={Users} color="bamboo" />
-        <StatCard title="已结算" value={`${settled}/${tickets.length}`} icon={TrendingUp} color="indigo" trend={{ value: '15%', positive: true }} />
+        <StatCard title="已结算" value={`${settled}/${tickets.length}`} icon={TrendingUp} color="indigo" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
@@ -102,15 +130,10 @@ export default function Ticketing() {
           </h3>
           <div className="relative w-48 h-48 mx-auto mb-6">
             <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-              {[
-                { value: 25, color: '#C41E3A', offset: 0 },
-                { value: 30, color: '#D4AF37', offset: 25 },
-                { value: 28, color: '#4F7942', offset: 55 },
-                { value: 17, color: '#1F305E', offset: 83 },
-              ].map((seg, i) => {
+              {donutSegments.map((seg, i) => {
                 const r = 40;
                 const c = 2 * Math.PI * r;
-                const length = (seg.value / 100) * c;
+                const length = (seg.percentage / 100) * c;
                 const dashOffset = -(seg.offset / 100) * c;
                 return (
                   <circle
@@ -129,19 +152,14 @@ export default function Ticketing() {
             </svg>
             <div className="absolute inset-0 flex items-center justify-center flex-col">
               <p className="text-sm text-ink-500">总票值</p>
-              <p className="font-song text-xl font-bold text-ink-800">¥856K</p>
+              <p className="font-song text-lg font-bold text-ink-800">{formatCurrency(totalTicketValue)}</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {[
-              { label: 'VIP', color: 'bg-vermilion-500' },
-              { label: '甲座', color: 'bg-gold-400' },
-              { label: '乙座', color: 'bg-bamboo-400' },
-              { label: '丙座', color: 'bg-indigo-400' },
-            ].map((item) => (
-              <div key={item.label} className="flex items-center gap-2 text-sm">
-                <span className={`w-3 h-3 rounded-full ${item.color}`}></span>
-                <span className="text-ink-600">{item.label}</span>
+            {tierData.map((item) => (
+              <div key={item.key} className="flex items-center gap-2 text-sm">
+                <span className={`w-3 h-3 rounded-full ${item.bgClass}`}></span>
+                <span className="text-ink-600">{item.key} {item.percentage.toFixed(0)}%</span>
               </div>
             ))}
           </div>
@@ -149,27 +167,34 @@ export default function Ticketing() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        {Object.entries(performanceGroups).map(([perfId, data]) => (
-          <div key={perfId} className="chinese-card p-5">
-            <h4 className="font-song text-lg font-bold text-ink-800 mb-4">{data.name}</h4>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-ink-500">总票房</span>
-                <span className="font-song text-xl font-bold text-vermilion-600">{formatCurrency(data.total)}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-ink-500">已分账</span>
-                <span className="font-semibold text-bamboo-600">{formatCurrency(data.settled)}</span>
-              </div>
-              <div className="h-2 bg-paper-200 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-gold-400 to-bamboo-400 rounded-full"
-                  style={{ width: `${data.total > 0 ? (data.settled / data.total) * 100 : 0}%` }}
-                ></div>
+        {Object.entries(performanceGroups).map(([perfId, data]) => {
+          const progressPercent = data.total > 0 ? (data.settled / data.total) * 100 : 0;
+          return (
+            <div key={perfId} className="chinese-card p-5">
+              <h4 className="font-song text-lg font-bold text-ink-800 mb-4">{data.name}</h4>
+              <div className="space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-ink-500">总票房</span>
+                  <span className="font-song text-xl font-bold text-vermilion-600">{formatCurrency(data.total)}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-ink-500">已分账</span>
+                  <span className="font-semibold text-bamboo-600">{formatCurrency(data.settled)}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-ink-500">结算进度</span>
+                  <span className="text-sm font-semibold text-gold-600">{progressPercent.toFixed(0)}%</span>
+                </div>
+                <div className="h-2 bg-paper-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-gold-400 to-bamboo-400 rounded-full transition-all duration-500"
+                    style={{ width: `${progressPercent}%` }}
+                  ></div>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="chinese-card p-6">
@@ -199,12 +224,15 @@ export default function Ticketing() {
                 <th className="text-right py-3 px-4 text-sm font-semibold text-ink-500">分账比例</th>
                 <th className="text-right py-3 px-4 text-sm font-semibold text-ink-500">预估收入</th>
                 <th className="text-left py-3 px-4 text-sm font-semibold text-ink-500">状态</th>
+                <th className="text-center py-3 px-4 text-sm font-semibold text-ink-500">操作</th>
               </tr>
             </thead>
             <tbody>
               {filteredTickets.map((ticket) => {
                 const progress = (ticket.quantitySold / ticket.totalQuantity) * 100;
                 const income = ticket.price * ticket.quantitySold * ticket.splitRatio;
+                const canSettle = ticket.settlementStatus === '待结算' || ticket.settlementStatus === '结算中';
+                const justSettled = settledConfirm === ticket.id;
                 return (
                   <tr key={ticket.id} className="border-b border-paper-200 hover:bg-paper-50 transition-colors">
                     <td className="py-4 px-4">
@@ -241,6 +269,23 @@ export default function Ticketing() {
                     <td className="py-4 px-4 text-right font-semibold text-vermilion-600">{formatCurrency(income)}</td>
                     <td className="py-4 px-4">
                       <StatusTag status={ticket.settlementStatus} type="settlement" />
+                    </td>
+                    <td className="py-4 px-4 text-center">
+                      {justSettled ? (
+                        <span className="inline-flex items-center gap-1 text-bamboo-600 text-sm font-semibold animate-fade-in">
+                          <CheckCircle2 size={16} />
+                          已结算
+                        </span>
+                      ) : canSettle ? (
+                        <button
+                          onClick={() => handleSettle(ticket.id)}
+                          className="chinese-btn px-3 py-1 text-sm bg-vermilion-600 text-white rounded hover:bg-vermilion-700 transition-colors"
+                        >
+                          结算
+                        </button>
+                      ) : (
+                        <span className="text-ink-300 text-sm">—</span>
+                      )}
                     </td>
                   </tr>
                 );

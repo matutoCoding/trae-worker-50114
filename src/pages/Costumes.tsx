@@ -12,6 +12,9 @@ import {
   MapPin,
   Calendar,
   Filter,
+  Pencil,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import PageHeader from '@/components/ui/PageHeader';
@@ -19,7 +22,7 @@ import StatCard from '@/components/ui/StatCard';
 import Tabs from '@/components/ui/Tabs';
 import StatusTag from '@/components/ui/StatusTag';
 import { formatDate } from '@/utils/format';
-import type { CostumeCategory } from '@/types';
+import type { Costume, CostumeCategory, CostumeStatus } from '@/types';
 
 const categoryConfig: Record<CostumeCategory, { icon: typeof Shirt; color: string; label: string }> = {
   '戏服': { icon: Shirt, color: 'vermilion', label: '戏服' },
@@ -29,10 +32,70 @@ const categoryConfig: Record<CostumeCategory, { icon: typeof Shirt; color: strin
   '配饰': { icon: Sparkles, color: 'rouge', label: '配饰' },
 };
 
+const categoryOptions: CostumeCategory[] = ['戏服', '盔头', '道具', '鞋履', '配饰'];
+const statusOptions: CostumeStatus[] = ['完好', '需维修', '借出中', '已损耗'];
+
+const emptyForm = (): Omit<Costume, 'id'> => ({
+  name: '',
+  category: '戏服',
+  subCategory: '',
+  size: '',
+  stock: 0,
+  status: '完好',
+  location: '',
+  imageUrl: '',
+  lastMaintenance: new Date().toISOString().slice(0, 10),
+  remark: '',
+});
+
+interface FormState extends Omit<Costume, 'id'> {
+  id?: string;
+}
+
 export default function Costumes() {
-  const { costumes } = useAppStore();
+  const { costumes, addCostume, updateCostume, deleteCostume } = useAppStore();
   const [activeCategory, setActiveCategory] = useState<CostumeCategory | '全部'>('全部');
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<FormState>(emptyForm());
+
+  const openCreate = () => {
+    setEditingId(null);
+    setForm(emptyForm());
+    setModalOpen(true);
+  };
+
+  const openEdit = (item: Costume) => {
+    setEditingId(item.id);
+    setForm({
+      name: item.name,
+      category: item.category,
+      subCategory: item.subCategory,
+      size: item.size,
+      stock: item.stock,
+      status: item.status,
+      location: item.location,
+      imageUrl: item.imageUrl,
+      lastMaintenance: item.lastMaintenance,
+      remark: item.remark || '',
+    });
+    setModalOpen(true);
+  };
+
+  const handleSave = () => {
+    if (!form.name.trim()) return;
+    if (editingId) {
+      updateCostume({ ...form, id: editingId } as Costume);
+    } else {
+      addCostume({ ...form, id: `cs-${Date.now()}` } as Costume);
+    }
+    setModalOpen(false);
+  };
+
+  const handleDelete = (id: string) => {
+    deleteCostume(id);
+  };
 
   const filteredCostumes = costumes.filter((c) => {
     const matchCategory = activeCategory === '全部' || c.category === activeCategory;
@@ -50,6 +113,7 @@ export default function Costumes() {
         title="行头道具"
         subtitle="管理戏服、盔头、道具的台账、运输和库存"
         actionLabel="新增道具"
+        onAction={openCreate}
       />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
@@ -116,6 +180,7 @@ export default function Costumes() {
                           <th className="text-left py-3 px-4 text-sm font-semibold text-ink-500">存放位置</th>
                           <th className="text-left py-3 px-4 text-sm font-semibold text-ink-500">上次保养</th>
                           <th className="text-left py-3 px-4 text-sm font-semibold text-ink-500">状态</th>
+                          <th className="text-left py-3 px-4 text-sm font-semibold text-ink-500">操作</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -161,6 +226,22 @@ export default function Costumes() {
                               </td>
                               <td className="py-4 px-4">
                                 <StatusTag status={item.status} type="costume" />
+                              </td>
+                              <td className="py-4 px-4">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    onClick={() => openEdit(item)}
+                                    className="p-1.5 rounded-lg text-ink-400 hover:text-gold-600 hover:bg-gold-50 transition-colors"
+                                  >
+                                    <Pencil size={16} />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDelete(item.id)}
+                                    className="p-1.5 rounded-lg text-ink-400 hover:text-vermilion-600 hover:bg-vermilion-50 transition-colors"
+                                  >
+                                    <Trash2 size={16} />
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           );
@@ -276,6 +357,155 @@ export default function Costumes() {
           ]}
         />
       </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="chinese-card w-full max-w-lg mx-4 p-0 animate-fade-in">
+            <div className="flex items-center justify-between p-6 border-b border-gold-200">
+              <h3 className="font-song text-xl font-bold text-ink-800">
+                {editingId ? '编辑道具' : '新增道具'}
+              </h3>
+              <button onClick={() => setModalOpen(false)} className="p-1 rounded-lg text-ink-400 hover:text-ink-600 hover:bg-paper-100 transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div>
+                <label className="block text-sm font-medium text-ink-600 mb-1">名称</label>
+                <input
+                  type="text"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="chinese-input"
+                  placeholder="请输入道具名称"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-ink-600 mb-1">分类</label>
+                  <select
+                    value={form.category}
+                    onChange={(e) => setForm({ ...form, category: e.target.value as CostumeCategory })}
+                    className="chinese-input"
+                  >
+                    {categoryOptions.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-ink-600 mb-1">状态</label>
+                  <select
+                    value={form.status}
+                    onChange={(e) => setForm({ ...form, status: e.target.value as CostumeStatus })}
+                    className="chinese-input"
+                  >
+                    {statusOptions.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-ink-600 mb-1">子分类</label>
+                  <input
+                    type="text"
+                    value={form.subCategory}
+                    onChange={(e) => setForm({ ...form, subCategory: e.target.value })}
+                    className="chinese-input"
+                    placeholder="如：蟒袍、褶子"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-ink-600 mb-1">规格</label>
+                  <input
+                    type="text"
+                    value={form.size}
+                    onChange={(e) => setForm({ ...form, size: e.target.value })}
+                    className="chinese-input"
+                    placeholder="如：L、XL"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-ink-600 mb-1">库存数量</label>
+                  <input
+                    type="number"
+                    value={form.stock}
+                    onChange={(e) => setForm({ ...form, stock: Number(e.target.value) })}
+                    className="chinese-input"
+                    min={0}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-ink-600 mb-1">存放位置</label>
+                  <input
+                    type="text"
+                    value={form.location}
+                    onChange={(e) => setForm({ ...form, location: e.target.value })}
+                    className="chinese-input"
+                    placeholder="如：A区3号柜"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink-600 mb-1">图片地址</label>
+                <input
+                  type="text"
+                  value={form.imageUrl}
+                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                  className="chinese-input"
+                  placeholder="请输入图片URL"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink-600 mb-1">上次保养日期</label>
+                <input
+                  type="date"
+                  value={form.lastMaintenance}
+                  onChange={(e) => setForm({ ...form, lastMaintenance: e.target.value })}
+                  className="chinese-input"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink-600 mb-1">备注</label>
+                <textarea
+                  value={form.remark}
+                  onChange={(e) => setForm({ ...form, remark: e.target.value })}
+                  className="chinese-input min-h-[80px] resize-y"
+                  placeholder="可选填写备注信息"
+                  rows={3}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 p-6 border-t border-gold-200">
+              <button
+                onClick={() => setModalOpen(false)}
+                className="chinese-btn-secondary"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={!form.name.trim()}
+                className="chinese-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {editingId ? '保存修改' : '确认新增'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

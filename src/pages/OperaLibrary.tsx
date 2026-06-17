@@ -8,6 +8,8 @@ import {
   Filter,
   X,
   Star,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import PageHeader from '@/components/ui/PageHeader';
@@ -17,12 +19,96 @@ import { formatDate } from '@/utils/format';
 import type { Opera } from '@/types';
 
 const categories = ['全部', '京剧', '昆曲', '越剧', '豫剧', '黄梅戏'];
+const categoryOptions = ['京剧', '昆曲', '越剧', '豫剧', '黄梅戏'];
+
+interface FormData {
+  name: string;
+  category: string;
+  duration: number;
+  description: string;
+  roles: string;
+  coverImage: string;
+}
+
+const emptyForm: FormData = {
+  name: '',
+  category: '京剧',
+  duration: 120,
+  description: '',
+  roles: '',
+  coverImage: '',
+};
 
 export default function OperaLibrary() {
-  const { operas, performances } = useAppStore();
+  const { operas, performances, addOpera, updateOpera, deleteOpera } = useAppStore();
   const [selectedCategory, setSelectedCategory] = useState('全部');
   const [searchKeyword, setSearchKeyword] = useState('');
   const [selectedOpera, setSelectedOpera] = useState<Opera | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [editingOpera, setEditingOpera] = useState<Opera | null>(null);
+  const [formData, setFormData] = useState<FormData>(emptyForm);
+
+  const openCreateForm = () => {
+    setEditingOpera(null);
+    setFormData(emptyForm);
+    setShowForm(true);
+  };
+
+  const openEditForm = (opera: Opera) => {
+    setEditingOpera(opera);
+    setFormData({
+      name: opera.name,
+      category: opera.category,
+      duration: opera.duration,
+      description: opera.description,
+      roles: opera.roles.join('，'),
+      coverImage: opera.coverImage,
+    });
+    setShowForm(true);
+  };
+
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingOpera(null);
+    setFormData(emptyForm);
+  };
+
+  const handleSave = () => {
+    const rolesArr = formData.roles
+      .split(/[,，]/)
+      .map((r) => r.trim())
+      .filter(Boolean);
+
+    if (editingOpera) {
+      updateOpera({
+        ...editingOpera,
+        name: formData.name,
+        category: formData.category,
+        duration: formData.duration,
+        description: formData.description,
+        roles: rolesArr,
+        coverImage: formData.coverImage,
+      });
+    } else {
+      addOpera({
+        id: `op-${Date.now()}`,
+        name: formData.name,
+        category: formData.category,
+        duration: formData.duration,
+        description: formData.description,
+        roles: rolesArr,
+        coverImage: formData.coverImage,
+        arias: [],
+        createdAt: new Date().toISOString().slice(0, 10),
+      });
+    }
+    closeForm();
+  };
+
+  const handleDelete = (id: string) => {
+    deleteOpera(id);
+    setSelectedOpera(null);
+  };
 
   const filteredOperas = operas.filter((opera) => {
     const matchCategory = selectedCategory === '全部' || opera.category === selectedCategory;
@@ -41,6 +127,7 @@ export default function OperaLibrary() {
         title="剧目库"
         subtitle="管理剧团经典剧目和唱段资料"
         actionLabel="新增剧目"
+        onAction={openCreateForm}
       />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
@@ -86,11 +173,13 @@ export default function OperaLibrary() {
           {filteredOperas.map((opera, index) => (
             <div
               key={opera.id}
-              onClick={() => setSelectedOpera(opera)}
-              className="group cursor-pointer chinese-card overflow-hidden hover:-translate-y-2 transition-all duration-300 animate-slide-up"
+              className="group cursor-pointer chinese-card overflow-hidden hover:-translate-y-2 transition-all duration-300 animate-slide-up relative"
               style={{ animationDelay: `${index * 50}ms` }}
             >
-              <div className="relative h-48 overflow-hidden">
+              <div
+                onClick={() => setSelectedOpera(opera)}
+                className="relative h-48 overflow-hidden"
+              >
                 <img
                   src={opera.coverImage}
                   alt={opera.name}
@@ -106,7 +195,10 @@ export default function OperaLibrary() {
                   </h3>
                 </div>
               </div>
-              <div className="p-5">
+              <div
+                onClick={() => setSelectedOpera(opera)}
+                className="p-5"
+              >
                 <div className="flex items-center gap-4 text-sm text-ink-500 mb-3">
                   <span className="flex items-center gap-1">
                     <Clock size={14} />
@@ -135,6 +227,22 @@ export default function OperaLibrary() {
                     </span>
                   )}
                 </div>
+              </div>
+              <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                <button
+                  onClick={(e) => { e.stopPropagation(); openEditForm(opera); }}
+                  className="w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center text-gold-600 hover:bg-gold-100 transition-colors shadow-md"
+                  title="编辑"
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); handleDelete(opera.id); }}
+                  className="w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center text-vermilion-600 hover:bg-vermilion-100 transition-colors shadow-md"
+                  title="删除"
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
             </div>
           ))}
@@ -167,6 +275,22 @@ export default function OperaLibrary() {
               </div>
             </div>
             <div className="p-8 overflow-y-auto max-h-[calc(90vh-16rem)]">
+              <div className="flex gap-3 mb-6">
+                <button
+                  onClick={() => { setSelectedOpera(null); openEditForm(selectedOpera); }}
+                  className="chinese-btn-primary flex items-center gap-2"
+                >
+                  <Pencil size={16} />
+                  编辑剧目
+                </button>
+                <button
+                  onClick={() => handleDelete(selectedOpera.id)}
+                  className="px-5 py-2.5 rounded-xl bg-vermilion-50 text-vermilion-600 font-medium hover:bg-vermilion-100 transition-colors flex items-center gap-2"
+                >
+                  <Trash2 size={16} />
+                  删除剧目
+                </button>
+              </div>
               <Tabs
                 items={[
                   {
@@ -234,6 +358,111 @@ export default function OperaLibrary() {
                   },
                 ]}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showForm && (
+        <div className="fixed inset-0 bg-ink-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-paper rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl chinese-card p-8">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="font-song text-2xl font-bold text-ink-800 ornament-left">
+                {editingOpera ? '编辑剧目' : '新增剧目'}
+              </h2>
+              <button
+                onClick={closeForm}
+                className="w-10 h-10 rounded-full bg-paper-100 flex items-center justify-center text-ink-500 hover:bg-paper-200 transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="space-y-5">
+              <div>
+                <label className="block text-sm font-medium text-ink-700 mb-1.5">剧目名称</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="chinese-input"
+                  placeholder="请输入剧目名称"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink-700 mb-1.5">剧目类别</label>
+                <select
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="chinese-input"
+                >
+                  {categoryOptions.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink-700 mb-1.5">演出时长（分钟）</label>
+                <input
+                  type="number"
+                  value={formData.duration}
+                  onChange={(e) => setFormData({ ...formData, duration: Number(e.target.value) })}
+                  className="chinese-input"
+                  placeholder="请输入演出时长"
+                  min={1}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink-700 mb-1.5">剧情简介</label>
+                <textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  className="chinese-input min-h-[100px] resize-y"
+                  placeholder="请输入剧情简介"
+                  rows={4}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink-700 mb-1.5">主要角色</label>
+                <input
+                  type="text"
+                  value={formData.roles}
+                  onChange={(e) => setFormData({ ...formData, roles: e.target.value })}
+                  className="chinese-input"
+                  placeholder="角色间用逗号分隔，如：杨子荣，座山雕，李勇奇"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink-700 mb-1.5">封面图片URL</label>
+                <input
+                  type="text"
+                  value={formData.coverImage}
+                  onChange={(e) => setFormData({ ...formData, coverImage: e.target.value })}
+                  className="chinese-input"
+                  placeholder="请输入封面图片地址"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-3 mt-8">
+              <button
+                onClick={closeForm}
+                className="flex-1 px-5 py-2.5 rounded-xl bg-paper-100 text-ink-600 font-medium hover:bg-paper-200 transition-colors"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={!formData.name.trim()}
+                className="flex-1 chinese-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {editingOpera ? '保存修改' : '确认新增'}
+              </button>
             </div>
           </div>
         </div>

@@ -27,6 +27,12 @@ export default function Tour() {
   const activeTour = tours.find((t) => t.status === '进行中');
   const totalCities = tours.reduce((sum, t) => sum + t.cities.length, 0);
 
+  const avgRating = reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 0;
+  const starDistribution = [5, 4, 3, 2, 1].map((star) => {
+    const count = reviews.filter((r) => r.rating === star).length;
+    return { star, count, percent: reviews.length > 0 ? (count / reviews.length) * 100 : 0 };
+  });
+
   return (
     <div className="animate-fade-in">
       <PageHeader
@@ -209,22 +215,16 @@ export default function Tour() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div className="text-center p-8 bg-gradient-to-br from-gold-50 to-vermilion-50 rounded-xl border border-gold-200">
                     <p className="text-sm text-ink-500 mb-2">平均评分</p>
-                    <p className="font-song text-5xl font-bold text-vermilion-600">4.6</p>
+                    <p className="font-song text-5xl font-bold text-vermilion-600">{avgRating.toFixed(1)}</p>
                     <div className="flex justify-center gap-0.5 mt-3">
                       {[1, 2, 3, 4, 5].map((i) => (
-                        <Star key={i} size={22} className={`${i <= 4.6 ? 'fill-gold-400 text-gold-400' : 'text-ink-200'}`} />
+                        <Star key={i} size={22} className={`${i <= Math.round(avgRating) ? 'fill-gold-400 text-gold-400' : 'text-ink-200'}`} />
                       ))}
                     </div>
                     <p className="text-sm text-ink-400 mt-3">共 {reviews.length} 条评价</p>
                   </div>
                   <div className="col-span-2 space-y-3">
-                    {[
-                      { star: 5, count: 3, percent: 60 },
-                      { star: 4, count: 1, percent: 20 },
-                      { star: 3, count: 1, percent: 20 },
-                      { star: 2, count: 0, percent: 0 },
-                      { star: 1, count: 0, percent: 0 },
-                    ].map((item) => (
+                    {starDistribution.map((item) => (
                       <div key={item.star} className="flex items-center gap-4">
                         <div className="flex items-center gap-1 w-20">
                           <span className="font-medium text-ink-600">{item.star}星</span>
