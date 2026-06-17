@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Wallet,
   TrendingUp,
@@ -11,6 +12,7 @@ import {
   PieChart,
   CheckCircle2,
   AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import PageHeader from '@/components/ui/PageHeader';
@@ -20,7 +22,8 @@ import { formatCurrency, formatDate } from '@/utils/format';
 import type { Tour } from '@/types';
 
 export default function Finance() {
-  const { transactions, tours, getTourStats, getPerformanceSettlementProgress, getTicketsByPerformance } = useAppStore();
+  const navigate = useNavigate();
+  const { transactions, tours, tickets, performances, getTourStats, getPerformanceSettlementProgress, getTicketsByPerformance } = useAppStore();
   const [selectedTour, setSelectedTour] = useState<string>('all');
 
   const filteredTx = selectedTour === 'all'
@@ -435,6 +438,150 @@ export default function Finance() {
                       <p>暂无票务收入记录</p>
                     </div>
                   )}
+                </div>
+              ),
+            },
+            {
+              key: 'review',
+              label: '结算复核',
+              content: (
+                <div className="space-y-6">
+                  {(() => {
+                    const perfsWithTickets = performances.filter((p) => {
+                      const t = getTicketsByPerformance(p.id);
+                      return t.length > 0;
+                    });
+
+                    if (perfsWithTickets.length === 0) {
+                      return (
+                        <div className="text-center py-16 text-ink-400">
+                          <PieChart size={48} className="mx-auto mb-3 opacity-50" />
+                          <p>暂有票务记录的场次</p>
+                        </div>
+                      );
+                    }
+
+                    return perfsWithTickets.map((perf) => {
+                      const perfTickets = getTicketsByPerformance(perf.id);
+                      const settledTx = transactions.filter(
+                        (tx) => tx.performanceId === perf.id && tx.category === '票务收入'
+                      );
+
+                      return (
+                        <div key={perf.id} className="p-6 bg-paper-50 rounded-xl border border-gold-200">
+                          <div className="flex items-start justify-between mb-4">
+                            <div>
+                              <h4 className="font-song text-xl font-bold text-ink-800">{perf.operaName}</h4>
+                              <p className="text-sm text-ink-500 mt-1">
+                                {perf.city} · {perf.venue} · {formatDate(perf.startTime, true)}
+                              </p>
+                            </div>
+                            <button
+                              onClick={() => navigate('/ticketing')}
+                              className="px-3 py-1.5 rounded-lg bg-indigo-100 text-indigo-700 text-sm font-medium hover:bg-indigo-200 transition-colors flex items-center gap-1.5"
+                            >
+                              <ExternalLink size={14} />
+                              前往票务
+                            </button>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full">
+                              <thead>
+                                <tr className="border-b-2 border-gold-300">
+                                  <th className="text-left py-3 px-3 text-sm font-semibold text-ink-500">票档</th>
+                                  <th className="text-left py-3 px-3 text-sm font-semibold text-ink-500">渠道</th>
+                                  <th className="text-right py-3 px-3 text-sm font-semibold text-ink-500">单价</th>
+                                  <th className="text-right py-3 px-3 text-sm font-semibold text-ink-500">售出</th>
+                                  <th className="text-right py-3 px-3 text-sm font-semibold text-ink-500">应到账</th>
+                                  <th className="text-right py-3 px-3 text-sm font-semibold text-ink-500">已到账</th>
+                                  <th className="text-right py-3 px-3 text-sm font-semibold text-ink-500">差额</th>
+                                  <th className="text-center py-3 px-3 text-sm font-semibold text-ink-500">状态</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {perfTickets.map((ticket) => {
+                                  const expectedAmount = ticket.price * ticket.quantitySold * ticket.splitRatio;
+                                  const matchedTx = settledTx.find(
+                                    (tx) => tx.meta?.channel === ticket.channel && tx.meta?.priceTier === ticket.priceTier
+                                  );
+                                  const receivedAmount = matchedTx?.amount || 0;
+                                  const diff = receivedAmount - expectedAmount;
+                                  const isSettled = ticket.settlementStatus === '已结算';
+                                  const isMatched = isSettled && Math.abs(diff) < 1;
+
+                                  return (
+                                    <tr key={ticket.id} className="border-b border-paper-200 hover:bg-paper-100/50 transition-colors">
+                                      <td className="py-3 px-3">
+                                        <span className={`chinese-tag text-xs ${
+                                          ticket.priceTier === 'VIP' ? 'bg-vermilion-100 text-vermilion-700' :
+                                          ticket.priceTier === '甲座' ? 'bg-gold-100 text-gold-700' :
+                                          ticket.priceTier === '乙座' ? 'bg-bamboo-100 text-bamboo-700' :
+                                          'bg-indigo-100 text-indigo-700'
+                                        }`}>
+                                          {ticket.priceTier}
+                                        </span>
+                                      </td>
+                                      <td className="py-3 px-3 text-sm text-ink-700">{ticket.channel}</td>
+                                      <td className="py-3 px-3 text-right text-sm text-ink-700">¥{ticket.price}</td>
+                                      <td className="py-3 px-3 text-right text-sm text-ink-700">{ticket.quantitySold}/{ticket.totalQuantity}</td>
+                                      <td className="py-3 px-3 text-right text-sm text-ink-700">{formatCurrency(expectedAmount)}</td>
+                                      <td className="py-3 px-3 text-right text-sm font-medium text-ink-800">
+                                        {isSettled ? formatCurrency(receivedAmount) : '-'}
+                                      </td>
+                                      <td className={`py-3 px-3 text-right text-sm font-medium ${
+                                        !isSettled ? 'text-ink-400' :
+                                        isMatched ? 'text-bamboo-600' : 'text-vermilion-600'
+                                      }`}>
+                                        {isSettled ? (isMatched ? '✓' : formatCurrency(diff)) : '-'}
+                                      </td>
+                                      <td className="py-3 px-3 text-center">
+                                        {isSettled ? (
+                                          <span className="inline-flex items-center gap-1 text-xs bg-bamboo-100 text-bamboo-700 px-2 py-1 rounded-full">
+                                            <CheckCircle2 size={12} /> 已结
+                                          </span>
+                                        ) : (
+                                          <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded-full">
+                                            <AlertTriangle size={12} /> 待结
+                                          </span>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                              <tfoot>
+                                {(() => {
+                                  const totalExpected = perfTickets.reduce((s, t) => s + t.price * t.quantitySold * t.splitRatio, 0);
+                                  const totalReceived = perfTickets
+                                    .filter((t) => t.settlementStatus === '已结算')
+                                    .reduce((s, t) => {
+                                      const tx = settledTx.find((x) => x.meta?.channel === t.channel && x.meta?.priceTier === t.priceTier);
+                                      return s + (tx?.amount || 0);
+                                    }, 0);
+                                  const totalDiff = totalReceived - totalExpected;
+                                  const settledCount = perfTickets.filter((t) => t.settlementStatus === '已结算').length;
+                                  return (
+                                    <tr className="border-t-2 border-gold-300 bg-gold-50/50">
+                                      <td colSpan={4} className="py-3 px-3 font-song font-bold text-ink-800">
+                                        合计 ({settledCount}/{perfTickets.length} 档已结算)
+                                      </td>
+                                      <td className="py-3 px-3 text-right font-song font-bold text-ink-800">{formatCurrency(totalExpected)}</td>
+                                      <td className="py-3 px-3 text-right font-song font-bold text-bamboo-600">{formatCurrency(totalReceived)}</td>
+                                      <td className={`py-3 px-3 text-right font-song font-bold ${Math.abs(totalDiff) < 1 ? 'text-bamboo-600' : 'text-vermilion-600'}`}>
+                                        {Math.abs(totalDiff) < 1 ? '✓' : formatCurrency(totalDiff)}
+                                      </td>
+                                      <td />
+                                    </tr>
+                                  );
+                                })()}
+                              </tfoot>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
               ),
             },

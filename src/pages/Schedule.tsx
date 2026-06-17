@@ -69,6 +69,8 @@ export default function Schedule() {
     getStaffById, getCostumeById,
     setSelectedStaffId, setSelectedCostumeId,
     selectedPerformanceId, setSelectedPerformanceId,
+    selectedPerformanceTab,
+    toggleExecutionCheck, getExecutionChecks,
   } = useAppStore();
 
   const today = new Date();
@@ -213,10 +215,13 @@ export default function Schedule() {
       const perf = performances.find((p) => p.id === selectedPerformanceId);
       if (perf) {
         openEdit(perf);
+        if (selectedPerformanceTab) {
+          setActiveFormTab(selectedPerformanceTab);
+        }
       }
       setSelectedPerformanceId(null);
     }
-  }, [selectedPerformanceId, performances, setSelectedPerformanceId]);
+  }, [selectedPerformanceId, performances, setSelectedPerformanceId, selectedPerformanceTab]);
 
   const addCasting = () => {
     const now = Date.now();
@@ -928,6 +933,20 @@ export default function Schedule() {
                 <h2 className="font-song text-2xl font-bold">演出执行单</h2>
               </div>
               <p className="text-white/90">{selectedPerformance.operaName} · {formatDate(selectedPerformance.startTime, true)}</p>
+              {(() => {
+                const checks = getExecutionChecks(selectedPerformance.id);
+                const totalItems = selectedPerformance.castings.length + selectedPerformance.band.length + allCostumesInUse.length + selectedPerformance.techRequirements.length + 3;
+                const checkedItems = checks.filter((c) => c.checked).length;
+                const pct = totalItems > 0 ? Math.round((checkedItems / totalItems) * 100) : 0;
+                return (
+                  <div className="mt-3 flex items-center gap-3">
+                    <div className="flex-1 bg-white/20 rounded-full h-2.5">
+                      <div className="bg-white rounded-full h-2.5 transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="text-sm text-white/90">{checkedItems}/{totalItems} 已核对</span>
+                  </div>
+                );
+              })()}
             </div>
             <div className="p-6 overflow-y-auto max-h-[calc(90vh-7rem)] space-y-6">
               <div className="p-4 bg-gold-50 rounded-xl border border-gold-200">
@@ -962,22 +981,34 @@ export default function Schedule() {
                 </h3>
                 {selectedPerformance.castings.length > 0 ? (
                   <div className="space-y-3">
-                    {selectedPerformance.castings.map((cast, idx) => (
-                      <div key={cast.id} className="flex items-start gap-3 p-3 bg-white rounded-lg border border-gold-100">
-                        <CheckCircle2 size={20} className="text-gold-400 mt-0.5 flex-shrink-0" />
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-ink-800">{idx + 1}. {cast.staffName}</span>
-                            <span className="chinese-tag bg-vermilion-100 text-vermilion-700 text-xs">饰 {cast.role}</span>
-                          </div>
-                          <div className="text-sm text-ink-600 mt-1 grid grid-cols-3 gap-2">
-                            <span className="flex items-center gap-1"><Palette size={14} /> 化妆：{cast.makeupArtist}</span>
-                            <span className="flex items-center gap-1"><Clock size={14} /> {cast.makeupTime}</span>
-                            <span className="flex items-center gap-1"><Shirt size={14} /> {cast.costumes.join('、') || '无'}</span>
+                    {selectedPerformance.castings.map((cast, idx) => {
+                      const checkKey = `cast-${cast.id}`;
+                      const checks = getExecutionChecks(selectedPerformance.id);
+                      const isChecked = checks.find((c) => c.key === checkKey)?.checked || false;
+                      return (
+                        <div key={cast.id} className={`flex items-start gap-3 p-3 rounded-lg border transition-colors ${isChecked ? 'bg-bamboo-50 border-bamboo-200' : 'bg-white border-gold-100'}`}>
+                          <button
+                            onClick={() => toggleExecutionCheck(selectedPerformance.id, checkKey)}
+                            className={`mt-0.5 w-6 h-6 rounded-md border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                              isChecked ? 'bg-bamboo-500 border-bamboo-500' : 'border-gold-300 hover:border-bamboo-400'
+                            }`}
+                          >
+                            {isChecked && <CheckCircle2 size={16} className="text-white" />}
+                          </button>
+                          <div className="flex-1">
+                            <div className="flex items-center justify-between">
+                              <span className={`font-semibold ${isChecked ? 'text-bamboo-700 line-through' : 'text-ink-800'}`}>{idx + 1}. {cast.staffName}</span>
+                              <span className="chinese-tag bg-vermilion-100 text-vermilion-700 text-xs">饰 {cast.role}</span>
+                            </div>
+                            <div className="text-sm text-ink-600 mt-1 grid grid-cols-3 gap-2">
+                              <span className="flex items-center gap-1"><Palette size={14} /> 化妆：{cast.makeupArtist}</span>
+                              <span className="flex items-center gap-1"><Clock size={14} /> {cast.makeupTime}</span>
+                              <span className="flex items-center gap-1"><Shirt size={14} /> {cast.costumes.join('、') || '无'}</span>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-sm text-ink-400 text-center py-4">暂无演员安排</p>
@@ -991,14 +1022,26 @@ export default function Schedule() {
                 </h3>
                 {selectedPerformance.band.length > 0 ? (
                   <div className="space-y-2">
-                    {selectedPerformance.band.map((member, idx) => (
-                      <div key={member.id} className="flex items-center gap-3 p-3 bg-white rounded-lg border border-gold-100">
-                        <CheckCircle2 size={20} className="text-gold-400 flex-shrink-0" />
-                        <span className="font-medium text-ink-800">{idx + 1}. {member.staffName}</span>
-                        <span className="chinese-tag bg-indigo-100 text-indigo-700 text-xs">{member.part}</span>
-                        <span className="chinese-tag bg-bamboo-100 text-bamboo-700 text-xs">{member.instrument}</span>
-                      </div>
-                    ))}
+                    {selectedPerformance.band.map((member, idx) => {
+                      const checkKey = `band-${member.id}`;
+                      const checks = getExecutionChecks(selectedPerformance.id);
+                      const isChecked = checks.find((c) => c.key === checkKey)?.checked || false;
+                      return (
+                        <div key={member.id} className={`flex items-center gap-3 p-3 rounded-lg border transition-colors ${isChecked ? 'bg-bamboo-50 border-bamboo-200' : 'bg-white border-gold-100'}`}>
+                          <button
+                            onClick={() => toggleExecutionCheck(selectedPerformance.id, checkKey)}
+                            className={`w-6 h-6 rounded-md border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                              isChecked ? 'bg-bamboo-500 border-bamboo-500' : 'border-gold-300 hover:border-bamboo-400'
+                            }`}
+                          >
+                            {isChecked && <CheckCircle2 size={16} className="text-white" />}
+                          </button>
+                          <span className={`font-medium ${isChecked ? 'text-bamboo-700 line-through' : 'text-ink-800'}`}>{idx + 1}. {member.staffName}</span>
+                          <span className="chinese-tag bg-indigo-100 text-indigo-700 text-xs">{member.part}</span>
+                          <span className="chinese-tag bg-bamboo-100 text-bamboo-700 text-xs">{member.instrument}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-sm text-ink-400 text-center py-4">暂无乐队安排</p>
@@ -1019,13 +1062,25 @@ export default function Schedule() {
                           <p className="text-sm font-semibold text-ink-700 mb-2">{cat}</p>
                           {items.length > 0 ? (
                             <div className="space-y-1">
-                              {items.map((item, idx) => (
-                                <div key={item.id} className="flex items-center gap-2 text-sm">
-                                  <CheckCircle2 size={16} className="text-gold-400" />
-                                  <span className="text-ink-700">{item.name}</span>
-                                  <span className="text-ink-500">×{item.quantity}</span>
-                                </div>
-                              ))}
+                              {items.map((item) => {
+                                const checkKey = `tech-${item.id}`;
+                                const checks = getExecutionChecks(selectedPerformance.id);
+                                const isChecked = checks.find((c) => c.key === checkKey)?.checked || false;
+                                return (
+                                  <div key={item.id} className="flex items-center gap-2 text-sm">
+                                    <button
+                                      onClick={() => toggleExecutionCheck(selectedPerformance.id, checkKey)}
+                                      className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                                        isChecked ? 'bg-bamboo-500 border-bamboo-500' : 'border-gold-300 hover:border-bamboo-400'
+                                      }`}
+                                    >
+                                      {isChecked && <CheckCircle2 size={12} className="text-white" />}
+                                    </button>
+                                    <span className={isChecked ? 'text-bamboo-700 line-through' : 'text-ink-700'}>{item.name}</span>
+                                    <span className="text-ink-500">×{item.quantity}</span>
+                                  </div>
+                                );
+                              })}
                             </div>
                           ) : (
                             <p className="text-xs text-ink-400">无</p>
@@ -1046,12 +1101,24 @@ export default function Schedule() {
                 </h3>
                 {allCostumesInUse.length > 0 ? (
                   <div className="grid grid-cols-3 gap-2">
-                    {allCostumesInUse.map((c, idx) => (
-                      <div key={idx} className="flex items-center gap-2 p-2 bg-white rounded-lg border border-gold-100 text-sm">
-                        <CheckCircle2 size={16} className="text-gold-400" />
-                        <span className="text-ink-700">{c}</span>
-                      </div>
-                    ))}
+                    {allCostumesInUse.map((c, idx) => {
+                      const checkKey = `costume-${c}`;
+                      const checks = getExecutionChecks(selectedPerformance.id);
+                      const isChecked = checks.find((ch) => ch.key === checkKey)?.checked || false;
+                      return (
+                        <div key={idx} className={`flex items-center gap-2 p-2 rounded-lg border transition-colors text-sm ${isChecked ? 'bg-bamboo-50 border-bamboo-200' : 'bg-white border-gold-100'}`}>
+                          <button
+                            onClick={() => toggleExecutionCheck(selectedPerformance.id, checkKey)}
+                            className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                              isChecked ? 'bg-bamboo-500 border-bamboo-500' : 'border-gold-300 hover:border-bamboo-400'
+                            }`}
+                          >
+                            {isChecked && <CheckCircle2 size={12} className="text-white" />}
+                          </button>
+                          <span className={isChecked ? 'text-bamboo-700 line-through' : 'text-ink-700'}>{c}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-sm text-ink-400 text-center py-4">暂无行头安排</p>

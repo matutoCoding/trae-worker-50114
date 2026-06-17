@@ -37,6 +37,7 @@ export default function Tour() {
   const [resourceCityFilter, setResourceCityFilter] = useState<string>('all');
   const [resourceVenueFilter, setResourceVenueFilter] = useState<string>('all');
   const [resourceViewMode, setResourceViewMode] = useState<'daily' | 'missing'>('daily');
+  const [resourceTypeFilter, setResourceTypeFilter] = useState<string>('all');
 
   const activeTour = tours.find((t) => t.status === '进行中');
   const totalCities = tours.reduce((sum, t) => sum + t.cities.length, 0);
@@ -270,6 +271,7 @@ export default function Tour() {
                           setResourceTourId(tour.id);
                           setResourceCityFilter('all');
                           setResourceVenueFilter('all');
+                          setResourceTypeFilter('all');
                         }}
                         className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                           resourceTourId === tour.id
@@ -298,11 +300,22 @@ export default function Tour() {
                     const missingFiltered = missingData.missing.filter((m) => {
                       if (resourceCityFilter !== 'all' && m.city !== resourceCityFilter) return false;
                       if (resourceVenueFilter !== 'all' && m.venue !== resourceVenueFilter) return false;
+                      if (resourceTypeFilter !== 'all' && !m.issueTypes.includes(resourceTypeFilter)) return false;
                       return true;
                     });
 
-                    const handleEditPerformance = (perfId: string) => {
-                      setSelectedPerformanceId(perfId);
+                    const issueTypeLabels: Record<string, string> = { cast: '演员', band: '乐队', costume: '行头', tech: '技术' };
+
+                    const handleEditPerformance = (perfId: string, issueTypes?: string[]) => {
+                      let tab: string | undefined;
+                      if (issueTypes && issueTypes.length > 0) {
+                        const primary = issueTypes[0];
+                        if (primary === 'cast') tab = 'cast';
+                        else if (primary === 'band') tab = 'band';
+                        else if (primary === 'costume') tab = 'costumes';
+                        else if (primary === 'tech') tab = 'tech';
+                      }
+                      setSelectedPerformanceId(perfId, tab);
                       navigate('/schedule');
                     };
 
@@ -354,6 +367,16 @@ export default function Tour() {
                               <option value="all">全部场馆</option>
                               {allVenues.map((v) => (
                                 <option key={v} value={v}>{v} ({missingData.byVenue[v] || 0})</option>
+                              ))}
+                            </select>
+                            <select
+                              value={resourceTypeFilter}
+                              onChange={(e) => setResourceTypeFilter(e.target.value)}
+                              className="chinese-input !py-1.5 !text-sm"
+                            >
+                              <option value="all">全部类型</option>
+                              {Object.entries(missingData.byType).map(([type, count]) => (
+                                <option key={type} value={type}>{issueTypeLabels[type] || type} ({count})</option>
                               ))}
                             </select>
                           </div>
@@ -511,7 +534,7 @@ export default function Tour() {
                                       </div>
                                     </div>
                                     <button
-                                      onClick={() => handleEditPerformance(item.performanceId)}
+                                      onClick={() => handleEditPerformance(item.performanceId, item.issueTypes)}
                                       className="px-4 py-2 chinese-btn-secondary text-sm flex items-center gap-1.5"
                                     >
                                       <Pencil size={14} />

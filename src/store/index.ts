@@ -30,6 +30,11 @@ interface TourResourceSchedule {
   dailyUsage: DailyResourceUsage[];
 }
 
+interface ExecutionCheckItem {
+  key: string;
+  checked: boolean;
+}
+
 interface AppState {
   operas: Opera[];
   performances: Performance[];
@@ -46,13 +51,19 @@ interface AppState {
   selectedStaffId: string | null;
   selectedCostumeId: string | null;
   selectedPerformanceId: string | null;
+  selectedPerformanceTab: string | null;
+
+  executionChecklists: Record<string, ExecutionCheckItem[]>;
 
   setSidebarCollapsed: (collapsed: boolean) => void;
   initFromMock: () => void;
 
   setSelectedStaffId: (id: string | null) => void;
   setSelectedCostumeId: (id: string | null) => void;
-  setSelectedPerformanceId: (id: string | null) => void;
+  setSelectedPerformanceId: (id: string | null, tab?: string | null) => void;
+
+  toggleExecutionCheck: (performanceId: string, key: string) => void;
+  getExecutionChecks: (performanceId: string) => ExecutionCheckItem[];
 
   addOpera: (opera: Opera) => void;
   updateOpera: (opera: Opera) => void;
@@ -99,9 +110,11 @@ interface AppState {
       city: string;
       venue: string;
       issues: string[];
+      issueTypes: string[];
     }[];
     byCity: Record<string, number>;
     byVenue: Record<string, number>;
+    byType: Record<string, number>;
   };
 }
 
@@ -123,12 +136,28 @@ export const useAppStore = create<AppState>()(
       selectedStaffId: null,
       selectedCostumeId: null,
       selectedPerformanceId: null,
+      selectedPerformanceTab: null,
+
+      executionChecklists: {},
 
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
 
       setSelectedStaffId: (id) => set({ selectedStaffId: id }),
       setSelectedCostumeId: (id) => set({ selectedCostumeId: id }),
-      setSelectedPerformanceId: (id) => set({ selectedPerformanceId: id }),
+      setSelectedPerformanceId: (id, tab) => set({ selectedPerformanceId: id, selectedPerformanceTab: tab || null }),
+
+      toggleExecutionCheck: (performanceId, key) => {
+        const current = get().executionChecklists[performanceId] || [];
+        const existing = current.find((c) => c.key === key);
+        const updated = existing
+          ? current.map((c) => c.key === key ? { ...c, checked: !c.checked } : c)
+          : [...current, { key, checked: true }];
+        set({ executionChecklists: { ...get().executionChecklists, [performanceId]: updated } });
+      },
+
+      getExecutionChecks: (performanceId) => {
+        return get().executionChecklists[performanceId] || [];
+      },
 
       initFromMock: () => {
         if (!get().initialized) {
@@ -392,31 +421,41 @@ export const useAppStore = create<AppState>()(
           city: string;
           venue: string;
           issues: string[];
+          issueTypes: string[];
         }[] = [];
         const byCity: Record<string, number> = {};
         const byVenue: Record<string, number> = {};
+        const byType: Record<string, number> = {};
+
+        const leadParts = ['主奏', '主胡', '主笛', '琴师', '主弦', '主锣'];
 
         perfs.forEach((perf) => {
           const issues: string[] = [];
+          const issueTypes: string[] = [];
 
-          const hasLeadMusician = perf.band.some((b) => b.part === '主奏');
+          const hasLeadMusician = perf.band.some((b) => leadParts.includes(b.part));
           if (perf.band.length === 0) {
             issues.push('未安排乐队');
+            issueTypes.push('band');
           } else if (!hasLeadMusician) {
             issues.push('缺少主奏乐师');
+            issueTypes.push('band');
           }
 
           const allCostumes = perf.castings.flatMap((c) => c.costumes);
           if (allCostumes.length === 0) {
             issues.push('未安排行头道具');
+            issueTypes.push('costume');
           }
 
           if (perf.techRequirements.length === 0) {
             issues.push('舞台技术清单为空');
+            issueTypes.push('tech');
           }
 
           if (perf.castings.length === 0) {
             issues.push('未安排演员');
+            issueTypes.push('cast');
           }
 
           if (issues.length > 0) {
@@ -427,13 +466,17 @@ export const useAppStore = create<AppState>()(
               city: perf.city,
               venue: perf.venue,
               issues,
+              issueTypes,
             });
             byCity[perf.city] = (byCity[perf.city] || 0) + 1;
             byVenue[perf.venue] = (byVenue[perf.venue] || 0) + 1;
+            issueTypes.forEach((t) => {
+              byType[t] = (byType[t] || 0) + 1;
+            });
           }
         });
 
-        return { missing, byCity, byVenue };
+        return { missing, byCity, byVenue, byType };
       },
     }),
     {
@@ -448,6 +491,7 @@ export const useAppStore = create<AppState>()(
         transactions: state.transactions,
         reviews: state.reviews,
         initialized: state.initialized,
+        executionChecklists: state.executionChecklists,
       }),
     }
   )
