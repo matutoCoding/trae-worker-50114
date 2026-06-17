@@ -1,0 +1,140 @@
+/** @type {import('tailwindcss').Config} */
+
+export default {
+  darkMode: "class",
+  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+  theme: {
+    container: {
+      center: true,
+      padding: "2rem",
+      screens: {
+        "2xl": "1400px",
+      },
+    },
+    extend: {
+      colors: {
+        vermilion: {
+          50: "#fdf2f2",
+          100: "#fbe3e4",
+          200: "#f8c9cb",
+          300: "#f2a2a6",
+          400: "#e96e75",
+          500: "#C41E3A",
+          600: "#b01a33",
+          700: "#90152a",
+          800: "#781224",
+          900: "#651220",
+          950: "#390610",
+        },
+        gold: {
+          50: "#fbf9ef",
+          100: "#f5efd6",
+          200: "#ecdfad",
+          300: "#e2c97b",
+          400: "#D4AF37",
+          500: "#c69b2b",
+          600: "#a97c24",
+          700: "#8a5d20",
+          800: "#724b21",
+          900: "#613f20",
+          950: "#37200d",
+        },
+        ink: {
+          50: "#f5f5f7",
+          100: "#e8e8ec",
+          200: "#c8c9d1",
+          300: "#9c9eac",
+          400: "#6a6c7f",
+          500: "#1A1A2E",
+          600: "#151527",
+          700: "#111120",
+          800: "#0d0d18",
+          900: "#080810",
+          950: "#040408",
+        },
+        bamboo: {
+          50: "#f3f7f3",
+          100: "#e3ede3",
+          200: "#c8dbc8",
+          300: "#9fc09f",
+          400: "#4F7942",
+          500: "#406336",
+          600: "#324e2a",
+          700: "#283e23",
+          800: "#21321e",
+          900: "#1c2a1a",
+          950: "#0d160d",
+        },
+        rouge: {
+          50: "#faf5f5",
+          100: "#f4e8e8",
+          200: "#e9d4d4",
+          300: "#d9b5b5",
+          400: "#C08081",
+          500: "#a8696a",
+          600: "#8c5455",
+          700: "#734445",
+          800: "#5f393a",
+          900: "#4e3031",
+          950: "#291617",
+        },
+        indigo: {
+          50: "#f1f3f8",
+          100: "#e2e6ef",
+          200: "#c6cedf",
+          300: "#9eabc8",
+          400: "#1F305E",
+          500: "#1a284f",
+          600: "#152040",
+          700: "#111933",
+          800: "#0d1328",
+          900: "#0a0f20",
+          950: "#05070f",
+        },
+        paper: {
+          50: "#fdfcf8",
+          100: "#faf6ea",
+          200: "#f3ead2",
+          300: "#e9d9ae",
+          400: "#dcc587",
+        },
+      },
+      fontFamily: {
+        song: ['"Noto Serif SC"', '"Source Han Serif SC"', '"SimSun"', "serif"],
+        hei: ['"Noto Sans SC"', '"Source Han Sans SC"', '"Microsoft YaHei"', "sans-serif"],
+      },
+      backgroundImage: {
+        "paper-texture":
+          "radial-gradient(circle at 20% 30%, rgba(212, 175, 55, 0.06) 0%, transparent 50%), radial-gradient(circle at 80% 70%, rgba(196, 30, 58, 0.04) 0%, transparent 50%)",
+        "vermilion-gradient":
+          "linear-gradient(135deg, #C41E3A 0%, #90152a 100%)",
+        "gold-gradient":
+          "linear-gradient(135deg, #D4AF37 0%, #a97c24 100%)",
+      },
+      boxShadow: {
+        "chinese": "0 4px 20px -4px rgba(196, 30, 58, 0.15), 0 2px 8px -2px rgba(26, 26, 46, 0.08)",
+        "chinese-lg": "0 12px 40px -8px rgba(196, 30, 58, 0.2), 0 4px 16px -4px rgba(26, 26, 46, 0.12)",
+      },
+      animation: {
+        "fade-in": "fadeIn 0.6s ease-out",
+        "slide-up": "slideUp 0.5s ease-out",
+        "glow": "glow 2s ease-in-out infinite alternate",
+      },
+      keyframes: {
+        fadeIn: {
+          "0%": { opacity: "0" },
+          "100%": { opacity: "1" },
+        },
+        slideUp: {
+          "0%": { opacity: "0", transform: "translateY(20px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+        glow: {
+          "0%": { boxShadow: "0 0 5px rgba(212, 175, 55, 0.3)" },
+          "100%": { boxShadow: "0 0 20px rgba(212, 175, 55, 0.6)" },
+        },
+      },
+    },
+  },
+  plugins: [],
+};
