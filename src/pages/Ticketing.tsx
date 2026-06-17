@@ -48,14 +48,17 @@ export default function Ticketing() {
 
   const performanceGroups = tickets.reduce((acc, t) => {
     if (!acc[t.performanceId]) {
-      acc[t.performanceId] = { name: t.performanceName, total: 0, settled: 0 };
+      acc[t.performanceId] = { name: t.performanceName, totalBoxOffice: 0, totalIncome: 0, settledIncome: 0, totalTiers: 0, settledTiers: 0 };
     }
-    acc[t.performanceId].total += t.price * t.quantitySold;
+    acc[t.performanceId].totalBoxOffice += t.price * t.quantitySold;
+    acc[t.performanceId].totalIncome += t.price * t.quantitySold * t.splitRatio;
+    acc[t.performanceId].totalTiers += 1;
     if (t.settlementStatus === '已结算') {
-      acc[t.performanceId].settled += t.price * t.quantitySold * t.splitRatio;
+      acc[t.performanceId].settledIncome += t.price * t.quantitySold * t.splitRatio;
+      acc[t.performanceId].settledTiers += 1;
     }
     return acc;
-  }, {} as Record<string, { name: string; total: number; settled: number }>);
+  }, {} as Record<string, { name: string; totalBoxOffice: number; totalIncome: number; settledIncome: number; totalTiers: number; settledTiers: number }>);
 
   const filteredTickets = tickets.filter(
     (t) =>
@@ -168,26 +171,36 @@ export default function Ticketing() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         {Object.entries(performanceGroups).map(([perfId, data]) => {
-          const progressPercent = data.total > 0 ? (data.settled / data.total) * 100 : 0;
+          const progressPercent = data.totalTiers > 0 ? (data.settledTiers / data.totalTiers) * 100 : 0;
+          const isComplete = data.settledTiers === data.totalTiers && data.totalTiers > 0;
           return (
-            <div key={perfId} className="chinese-card p-5">
-              <h4 className="font-song text-lg font-bold text-ink-800 mb-4">{data.name}</h4>
+            <div key={perfId} className={`chinese-card p-5 ${isComplete ? 'ring-2 ring-bamboo-400' : ''}`}>
+              <h4 className="font-song text-lg font-bold text-ink-800 mb-4 flex items-center gap-2">
+                {data.name}
+                {isComplete && (
+                  <span className="text-xs bg-bamboo-100 text-bamboo-700 px-2 py-0.5 rounded-full">全部结算</span>
+                )}
+              </h4>
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-ink-500">总票房</span>
-                  <span className="font-song text-xl font-bold text-vermilion-600">{formatCurrency(data.total)}</span>
+                  <span className="font-song text-xl font-bold text-vermilion-600">{formatCurrency(data.totalBoxOffice)}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-ink-500">已分账</span>
-                  <span className="font-semibold text-bamboo-600">{formatCurrency(data.settled)}</span>
+                  <span className="font-semibold text-bamboo-600">{formatCurrency(data.settledIncome)}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-ink-500">结算进度</span>
-                  <span className="text-sm font-semibold text-gold-600">{progressPercent.toFixed(0)}%</span>
+                  <span className={`text-sm font-semibold ${isComplete ? 'text-bamboo-600' : 'text-gold-600'}`}>
+                    {data.settledTiers}/{data.totalTiers} 档 · {progressPercent.toFixed(0)}%
+                  </span>
                 </div>
                 <div className="h-2 bg-paper-200 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-gold-400 to-bamboo-400 rounded-full transition-all duration-500"
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      isComplete ? 'bg-gradient-to-r from-bamboo-400 to-bamboo-600' : 'bg-gradient-to-r from-gold-400 to-bamboo-400'
+                    }`}
                     style={{ width: `${progressPercent}%` }}
                   ></div>
                 </div>

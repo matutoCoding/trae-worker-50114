@@ -1,15 +1,21 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   MapPin,
   Hotel,
   Utensils,
   Calendar as CalendarIcon,
+  Calendar,
   Star,
   MessageSquare,
   User,
   ArrowRight,
   ChevronDown,
   ChevronUp,
+  Users,
+  Music,
+  Shirt,
+  Lightbulb,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import PageHeader from '@/components/ui/PageHeader';
@@ -21,8 +27,10 @@ import { getDaysBetween } from '@/utils/format';
 import type { Tour } from '@/types';
 
 export default function Tour() {
-  const { tours, reviews, getTourStats } = useAppStore();
+  const { tours, reviews, getTourStats, getTourResourceSchedule, setSelectedStaffId, setSelectedCostumeId } = useAppStore();
+  const navigate = useNavigate();
   const [expandedTour, setExpandedTour] = useState<string | null>(tours[0]?.id || null);
+  const [resourceTourId, setResourceTourId] = useState<string>(tours[0]?.id || '');
 
   const activeTour = tours.find((t) => t.status === '进行中');
   const totalCities = tours.reduce((sum, t) => sum + t.cities.length, 0);
@@ -240,6 +248,162 @@ export default function Tour() {
                       </div>
                     ))}
                   </div>
+                </div>
+              ),
+            },
+            {
+              key: 'resources',
+              label: '资源总览',
+              content: (
+                <div>
+                  <div className="flex flex-wrap gap-2 mb-6">
+                    {tours.map((tour) => (
+                      <button
+                        key={tour.id}
+                        onClick={() => setResourceTourId(tour.id)}
+                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                          resourceTourId === tour.id
+                            ? 'bg-vermilion-gradient text-white shadow-md shadow-vermilion-500/30'
+                            : 'bg-paper-100 text-ink-600 hover:bg-gold-100'
+                        }`}
+                      >
+                        {tour.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  {resourceTourId && (() => {
+                    const schedule = getTourResourceSchedule(resourceTourId);
+                    const daysWithData = schedule.dailyUsage.filter(
+                      (d) => d.staff.length > 0 || d.costumes.length > 0 || d.tech.length > 0
+                    );
+
+                    if (daysWithData.length === 0) {
+                      return (
+                        <div className="text-center py-16 text-ink-400">
+                          <Calendar size={48} className="mx-auto mb-3 opacity-50" />
+                          <p>该巡演暂无资源安排</p>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="space-y-6">
+                        {daysWithData.map((day) => {
+                          const performers = day.staff.filter((s) => ['生', '旦', '净', '末', '丑'].includes(s.roleType));
+                          const musicians = day.staff.filter((s) => s.roleType === '乐师');
+                          return (
+                            <div key={day.date} className="p-5 bg-paper-50 rounded-xl border border-gold-200">
+                              <h4 className="font-song text-lg font-bold text-ink-800 mb-4 flex items-center gap-2">
+                                <Calendar size={18} className="text-vermilion-600" />
+                                {formatDate(day.date)}
+                              </h4>
+
+                              {performers.length > 0 && (
+                                <div className="mb-4">
+                                  <h5 className="text-sm font-semibold text-ink-600 mb-2 flex items-center gap-1">
+                                    <Users size={14} className="text-indigo-500" />
+                                    参演演员 ({performers.length}人)
+                                  </h5>
+                                  <div className="flex flex-wrap gap-2">
+                                    {performers.map((s) => (
+                                      <span
+                                        key={s.staffId}
+                                        onClick={() => { setSelectedStaffId(s.staffId); navigate('/staff'); }}
+                                        className="chinese-tag bg-indigo-100 text-indigo-700 cursor-pointer hover:underline"
+                                        title="点击查看人员档案"
+                                      >
+                                        {s.staffName} ({s.roleType}行) · {s.performanceName}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {musicians.length > 0 && (
+                                <div className="mb-4">
+                                  <h5 className="text-sm font-semibold text-ink-600 mb-2 flex items-center gap-1">
+                                    <Music size={14} className="text-bamboo-500" />
+                                    乐队成员 ({musicians.length}人)
+                                  </h5>
+                                  <div className="flex flex-wrap gap-2">
+                                    {musicians.map((s) => (
+                                      <span
+                                        key={s.staffId}
+                                        onClick={() => { setSelectedStaffId(s.staffId); navigate('/staff'); }}
+                                        className="chinese-tag bg-bamboo-100 text-bamboo-700 cursor-pointer hover:underline"
+                                        title="点击查看人员档案"
+                                      >
+                                        {s.staffName} (乐师) · {s.performanceName}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {day.costumes.length > 0 && (
+                                <div className="mb-4">
+                                  <h5 className="text-sm font-semibold text-ink-600 mb-2 flex items-center gap-1">
+                                    <Shirt size={14} className="text-vermilion-500" />
+                                    行头道具 ({day.costumes.length}件)
+                                  </h5>
+                                  <div className="flex flex-wrap gap-2">
+                                    {day.costumes.map((c, idx) => {
+                                      const costumeItem = useAppStore.getState().costumes.find((cs) => cs.name === c.name);
+                                      return (
+                                        <span
+                                          key={`${c.name}-${idx}`}
+                                          onClick={() => { costumeItem && setSelectedCostumeId(costumeItem.id); navigate('/costumes'); }}
+                                          className={`chinese-tag cursor-pointer hover:underline ${
+                                            c.category === '戏服' ? 'bg-vermilion-100 text-vermilion-700' :
+                                            c.category === '盔头' ? 'bg-gold-100 text-gold-700' :
+                                            'bg-rouge-100 text-rouge-700'
+                                          }`}
+                                          title="点击查看道具档案"
+                                        >
+                                          {c.name} · {c.performanceName}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {day.tech.length > 0 && (
+                                <div>
+                                  <h5 className="text-sm font-semibold text-ink-600 mb-2 flex items-center gap-1">
+                                    <Lightbulb size={14} className="text-gold-500" />
+                                    舞台技术 ({day.tech.length}项)
+                                  </h5>
+                                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                    {['灯光', '音响', '机械', '布景'].map((cat) => {
+                                      const items = day.tech.filter((t) => t.category === cat);
+                                      if (items.length === 0) return null;
+                                      return (
+                                        <div key={cat} className="p-3 bg-white rounded-lg border border-gold-200">
+                                          <p className="text-xs font-semibold text-ink-600 mb-2">{cat}</p>
+                                          {items.map((item, idx) => (
+                                            <div key={idx} className="flex justify-between text-sm">
+                                              <span className="text-ink-600">{item.name}</span>
+                                              <span className="font-semibold text-ink-800">×{item.quantity}</span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {day.staff.length === 0 && day.costumes.length === 0 && day.tech.length === 0 && (
+                                <p className="text-sm text-ink-400 text-center py-4">本日无资源安排</p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
               ),
             },

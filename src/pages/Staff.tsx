@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Phone,
   Award,
@@ -9,12 +9,13 @@ import {
   X,
   Pencil,
   Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import PageHeader from '@/components/ui/PageHeader';
 import StatCard from '@/components/ui/StatCard';
 import StatusTag from '@/components/ui/StatusTag';
-import { formatDate } from '@/utils/format';
+import { formatDate, formatTime } from '@/utils/format';
 import type { Staff, RoleType, StaffStatus } from '@/types';
 
 const roleTypes: ('全部' | RoleType)[] = ['全部', '生', '旦', '净', '末', '丑', '乐师', '化妆师', '舞美', '后勤'];
@@ -62,13 +63,33 @@ const defaultFormData: FormData = {
 };
 
 export default function Staff() {
-  const { staff, addStaff, updateStaff, deleteStaff, getPerformancesByStaff } = useAppStore();
+  const {
+    staff,
+    addStaff,
+    updateStaff,
+    deleteStaff,
+    getPerformancesByStaff,
+    getStaffConflicts,
+    selectedStaffId,
+    setSelectedStaffId,
+  } = useAppStore();
+
   const [selectedRole, setSelectedRole] = useState('全部');
   const [searchKeyword, setSearchKeyword] = useState('');
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<Staff | null>(null);
   const [formData, setFormData] = useState<FormData>(defaultFormData);
+
+  useEffect(() => {
+    if (selectedStaffId) {
+      const staffMember = staff.find((s) => s.id === selectedStaffId);
+      if (staffMember) {
+        setSelectedStaff(staffMember);
+      }
+      setSelectedStaffId(null);
+    }
+  }, [selectedStaffId, staff, setSelectedStaffId]);
 
   const filteredStaff = staff.filter((s) => {
     const matchRole = selectedRole === '全部' || s.roleType === selectedRole;
@@ -83,6 +104,7 @@ export default function Staff() {
     setEditingStaff(null);
     setFormData(defaultFormData);
     setFormOpen(true);
+    setSelectedStaff(null);
   };
 
   const openEditForm = (person: Staff) => {
@@ -476,18 +498,44 @@ export default function Staff() {
                 <>
                   <h3 className="font-song text-lg font-bold text-ink-800 mb-3 ornament-left">近期演出</h3>
                   <div className="space-y-3">
-                    {recentPerformances.map((perf) => (
-                      <div key={perf.id} className="flex items-center gap-4 p-3 bg-paper-100 rounded-xl">
-                        <div className="w-10 h-10 rounded-lg bg-vermilion-100 flex items-center justify-center">
-                          <Calendar size={18} className="text-vermilion-600" />
+                    {recentPerformances.map((perf) => {
+                      const conflicts = getStaffConflicts(
+                        selectedStaff.id,
+                        perf.startTime,
+                        perf.endTime,
+                        perf.id
+                      );
+                      return (
+                        <div
+                          key={perf.id}
+                          className={`flex items-center gap-4 p-3 rounded-xl ${
+                            conflicts.length > 0 ? 'bg-amber-50 border border-amber-200' : 'bg-paper-100'
+                          }`}
+                        >
+                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                            conflicts.length > 0 ? 'bg-amber-100' : 'bg-vermilion-100'
+                          }`}>
+                            {conflicts.length > 0 ? (
+                              <AlertTriangle size={18} className="text-amber-600" />
+                            ) : (
+                              <Calendar size={18} className="text-vermilion-600" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-song font-bold text-ink-800 truncate">{perf.operaName}</p>
+                            <p className="text-sm text-ink-500 truncate">
+                              {perf.venue} · {formatDate(perf.startTime, true)} {formatTime(perf.startTime)}
+                            </p>
+                            {conflicts.length > 0 && (
+                              <p className="text-xs text-amber-600 mt-1">
+                                ⚠️ 同时段冲突：{conflicts.map(c => c.performanceName).join('、')}
+                              </p>
+                            )}
+                          </div>
+                          <StatusTag status={perf.status} type="performance" />
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-song font-bold text-ink-800 truncate">{perf.operaName}</p>
-                          <p className="text-sm text-ink-500 truncate">{perf.venue} · {formatDate(perf.startTime, true)}</p>
-                        </div>
-                        <StatusTag status={perf.status} type="performance" />
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               )}

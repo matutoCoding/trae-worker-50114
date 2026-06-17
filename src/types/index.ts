@@ -143,6 +143,13 @@ export interface Transaction {
   description: string;
   date: string;
   operator: string;
+  meta?: {
+    channel?: string;
+    priceTier?: string;
+    quantity?: number;
+    unitPrice?: number;
+    splitRatio?: number;
+  };
 }
 
 export type ReviewSource = '观众' | '媒体' | '内部';

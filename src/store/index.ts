@@ -16,6 +16,20 @@ interface ConflictInfo {
   endTime: string;
 }
 
+interface DailyResourceUsage {
+  date: string;
+  staff: { staffId: string; staffName: string; roleType: string; performanceId: string; performanceName: string }[];
+  costumes: { name: string; category: string; performanceId: string; performanceName: string }[];
+  tech: { category: string; name: string; quantity: number; performanceId: string; performanceName: string }[];
+}
+
+interface TourResourceSchedule {
+  tourName: string;
+  startDate: string;
+  endDate: string;
+  dailyUsage: DailyResourceUsage[];
+}
+
 interface AppState {
   operas: Opera[];
   performances: Performance[];
@@ -29,8 +43,16 @@ interface AppState {
   sidebarCollapsed: boolean;
   initialized: boolean;
 
+  selectedStaffId: string | null;
+  selectedCostumeId: string | null;
+  selectedPerformanceId: string | null;
+
   setSidebarCollapsed: (collapsed: boolean) => void;
   initFromMock: () => void;
+
+  setSelectedStaffId: (id: string | null) => void;
+  setSelectedCostumeId: (id: string | null) => void;
+  setSelectedPerformanceId: (id: string | null) => void;
 
   addOpera: (opera: Opera) => void;
   updateOpera: (opera: Opera) => void;
@@ -51,6 +73,8 @@ interface AppState {
   settleTicket: (ticketId: string) => void;
 
   getOperaById: (id: string) => Opera | undefined;
+  getStaffById: (id: string) => Staff | undefined;
+  getCostumeById: (id: string) => Costume | undefined;
   getPerformancesByTour: (tourId: string) => Performance[];
   getTransactionsByTour: (tourId: string) => Transaction[];
   getTicketsByPerformance: (performanceId: string) => TicketRecord[];
@@ -65,6 +89,8 @@ interface AppState {
   getCostumeConflicts: (costumeName: string, startTime: string, endTime: string, excludePerfId?: string) => ConflictInfo[];
   getPerformancesByStaff: (staffId: string) => Performance[];
   getPerformancesByCostume: (costumeName: string) => Performance[];
+  getTourResourceSchedule: (tourId: string) => TourResourceSchedule;
+  getPerformanceSettlementProgress: (performanceId: string) => { total: number; settled: number; percent: number };
 }
 
 export const useAppStore = create<AppState>()(
@@ -82,7 +108,15 @@ export const useAppStore = create<AppState>()(
       sidebarCollapsed: false,
       initialized: false,
 
+      selectedStaffId: null,
+      selectedCostumeId: null,
+      selectedPerformanceId: null,
+
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+
+      setSelectedStaffId: (id) => set({ selectedStaffId: id }),
+      setSelectedCostumeId: (id) => set({ selectedCostumeId: id }),
+      setSelectedPerformanceId: (id) => set({ selectedPerformanceId: id }),
 
       initFromMock: () => {
         if (!get().initialized) {
@@ -138,6 +172,13 @@ export const useAppStore = create<AppState>()(
           description: `${ticket.performanceName} - ${ticket.channel} - ${ticket.priceTier} 票务结算`,
           date: new Date().toISOString().slice(0, 10),
           operator: state.currentUser.name,
+          meta: {
+            channel: ticket.channel,
+            priceTier: ticket.priceTier,
+            quantity: ticket.quantitySold,
+            unitPrice: ticket.price,
+            splitRatio: ticket.splitRatio,
+          },
         };
 
         set({
@@ -147,10 +188,23 @@ export const useAppStore = create<AppState>()(
       },
 
       getOperaById: (id) => get().operas.find((o) => o.id === id),
+      getStaffById: (id) => get().staff.find((s) => s.id === id),
+      getCostumeById: (id) => get().costumes.find((c) => c.id === id),
       getPerformancesByTour: (tourId) => get().performances.filter((p) => p.tourId === tourId),
       getTransactionsByTour: (tourId) => get().transactions.filter((t) => t.tourId === tourId),
       getTicketsByPerformance: (performanceId) => get().tickets.filter((t) => t.performanceId === performanceId),
       getReviewsByPerformance: (performanceId) => get().reviews.filter((r) => r.performanceId === performanceId),
+
+      getPerformanceSettlementProgress: (performanceId) => {
+        const perfTickets = get().tickets.filter((t) => t.performanceId === performanceId);
+        const total = perfTickets.length;
+        const settled = perfTickets.filter((t) => t.settlementStatus === '已结算').length;
+        return {
+          total,
+          settled,
+          percent: total > 0 ? (settled / total) * 100 : 0,
+        };
+      },
 
       getTourStats: (tourId) => {
         const transactions = get().getTransactionsByTour(tourId);
@@ -219,6 +273,101 @@ export const useAppStore = create<AppState>()(
         return get().performances.filter((p) =>
           p.castings.some((c) => c.costumes.includes(costumeName))
         );
+      },
+
+      getTourResourceSchedule: (tourId) => {
+        const state = get();
+        const tour = state.tours.find((t) => t.id === tourId);
+        const perfs = state.getPerformancesByTour(tourId);
+
+        if (!tour) {
+          return { tourName: '', startDate: '', endDate: '', dailyUsage: [] };
+        }
+
+        const start = new Date(tour.startDate);
+        const end = new Date(tour.endDate);
+        const days: DailyResourceUsage[] = [];
+
+        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+          const dateKey = d.toISOString().slice(0, 10);
+          const dayPerfs = perfs.filter((p) => p.startTime.startsWith(dateKey));
+
+          const dayUsage: DailyResourceUsage = {
+            date: dateKey,
+            staff: [],
+            costumes: [],
+            tech: [],
+          };
+
+          const checkedStaff = new Set<string>();
+          const checkedCostumes = new Set<string>();
+          const checkedTech = new Set<string>();
+
+          dayPerfs.forEach((perf) => {
+            perf.castings.forEach((c) => {
+              if (!checkedStaff.has(c.staffId)) {
+                checkedStaff.add(c.staffId);
+                const s = state.getStaffById(c.staffId);
+                dayUsage.staff.push({
+                  staffId: c.staffId,
+                  staffName: c.staffName,
+                  roleType: s?.roleType || '演员',
+                  performanceId: perf.id,
+                  performanceName: perf.operaName,
+                });
+              }
+              c.costumes.forEach((costumeName) => {
+                if (!checkedCostumes.has(`${costumeName}-${perf.id}`)) {
+                  checkedCostumes.add(`${costumeName}-${perf.id}`);
+                  const costumeItem = state.costumes.find((cs) => cs.name === costumeName);
+                  dayUsage.costumes.push({
+                    name: costumeName,
+                    category: costumeItem?.category || '戏服',
+                    performanceId: perf.id,
+                    performanceName: perf.operaName,
+                  });
+                }
+              });
+            });
+
+            perf.band.forEach((b) => {
+              if (!checkedStaff.has(b.staffId)) {
+                checkedStaff.add(b.staffId);
+                const s = state.getStaffById(b.staffId);
+                dayUsage.staff.push({
+                  staffId: b.staffId,
+                  staffName: b.staffName,
+                  roleType: s?.roleType || '乐师',
+                  performanceId: perf.id,
+                  performanceName: perf.operaName,
+                });
+              }
+            });
+
+            perf.techRequirements.forEach((t) => {
+              const key = `${t.category}-${t.name}-${perf.id}`;
+              if (!checkedTech.has(key)) {
+                checkedTech.add(key);
+                dayUsage.tech.push({
+                  category: t.category,
+                  name: t.name,
+                  quantity: t.quantity,
+                  performanceId: perf.id,
+                  performanceName: perf.operaName,
+                });
+              }
+            });
+          });
+
+          days.push(dayUsage);
+        }
+
+        return {
+          tourName: tour.name,
+          startDate: tour.startDate,
+          endDate: tour.endDate,
+          dailyUsage: days,
+        };
       },
     }),
     {

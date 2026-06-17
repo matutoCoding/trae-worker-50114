@@ -18,7 +18,7 @@ import { formatCurrency, formatDate } from '@/utils/format';
 import type { Tour } from '@/types';
 
 export default function Finance() {
-  const { transactions, tours, getTourStats } = useAppStore();
+  const { transactions, tours, getTourStats, getPerformanceSettlementProgress } = useAppStore();
   const [selectedTour, setSelectedTour] = useState<string>('all');
 
   const filteredTx = selectedTour === 'all'
@@ -52,6 +52,21 @@ export default function Finance() {
   const sortedDates = filteredTx.map(t => t.date).sort();
   const reportStartDate = sortedDates[0] || '';
   const reportEndDate = sortedDates[sortedDates.length - 1] || '';
+
+  const ticketIncomeTx = filteredTx.filter(t => t.category === '票务收入');
+  const incomeByPerformance = ticketIncomeTx.reduce((acc, tx) => {
+    const perfId = tx.performanceId || 'unknown';
+    if (!acc[perfId]) {
+      acc[perfId] = {
+        performanceName: tx.description.split(' - ')[0] || '未知演出',
+        totalAmount: 0,
+        items: [] as typeof ticketIncomeTx,
+      };
+    }
+    acc[perfId].totalAmount += tx.amount;
+    acc[perfId].items.push(tx);
+    return acc;
+  }, {} as Record<string, { performanceName: string; totalAmount: number; items: typeof ticketIncomeTx }>);
 
   return (
     <div className="animate-fade-in">
@@ -261,6 +276,94 @@ export default function Finance() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              ),
+            },
+            {
+              key: 'source',
+              label: '收入来源',
+              content: (
+                <div className="space-y-6">
+                  {Object.entries(incomeByPerformance).length > 0 ? (
+                    Object.entries(incomeByPerformance).map(([perfId, data]) => {
+                      const progress = perfId !== 'unknown' ? getPerformanceSettlementProgress(perfId) : null;
+                      const isComplete = progress && progress.settled === progress.total;
+                      return (
+                        <div key={perfId} className="p-6 bg-paper-50 rounded-xl border border-gold-200">
+                          <div className="flex items-start justify-between mb-4">
+                            <div>
+                              <h4 className="font-song text-xl font-bold text-ink-800 flex items-center gap-2">
+                                {data.performanceName}
+                                {isComplete && (
+                                  <span className="text-xs bg-bamboo-100 text-bamboo-700 px-2 py-0.5 rounded-full">全部结算</span>
+                                )}
+                              </h4>
+                              {progress && (
+                                <p className="text-sm text-ink-500 mt-1">
+                                  结算进度：{progress.settled}/{progress.total} 档 · {progress.percent.toFixed(0)}%
+                                </p>
+                              )}
+                            </div>
+                            <div className="text-right">
+                              <p className="text-sm text-ink-500">已到账收入</p>
+                              <p className="font-song text-2xl font-bold text-bamboo-600">{formatCurrency(data.totalAmount)}</p>
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full">
+                              <thead>
+                                <tr className="border-b border-gold-200">
+                                  <th className="text-left py-3 px-4 text-sm font-semibold text-ink-500">结算日期</th>
+                                  <th className="text-left py-3 px-4 text-sm font-semibold text-ink-500">渠道</th>
+                                  <th className="text-left py-3 px-4 text-sm font-semibold text-ink-500">票档</th>
+                                  <th className="text-right py-3 px-4 text-sm font-semibold text-ink-500">单价</th>
+                                  <th className="text-right py-3 px-4 text-sm font-semibold text-ink-500">数量</th>
+                                  <th className="text-right py-3 px-4 text-sm font-semibold text-ink-500">分账比例</th>
+                                  <th className="text-right py-3 px-4 text-sm font-semibold text-ink-500">到账金额</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {data.items.map((item) => (
+                                  <tr key={item.id} className="border-b border-paper-200 hover:bg-paper-100/50 transition-colors">
+                                    <td className="py-3 px-4 text-sm text-ink-600">{formatDate(item.date)}</td>
+                                    <td className="py-3 px-4">
+                                      <span className="chinese-tag bg-indigo-100 text-indigo-700">
+                                        {item.meta?.channel || '未知渠道'}
+                                      </span>
+                                    </td>
+                                    <td className="py-3 px-4">
+                                      <span className={`chinese-tag ${
+                                        item.meta?.priceTier === 'VIP' ? 'bg-vermilion-100 text-vermilion-700' :
+                                        item.meta?.priceTier === '甲座' ? 'bg-gold-100 text-gold-700' :
+                                        item.meta?.priceTier === '乙座' ? 'bg-bamboo-100 text-bamboo-700' :
+                                        'bg-indigo-100 text-indigo-700'
+                                      }`}>
+                                        {item.meta?.priceTier || '未知票档'}
+                                      </span>
+                                    </td>
+                                    <td className="py-3 px-4 text-right text-sm text-ink-700">¥{item.meta?.unitPrice || '--'}</td>
+                                    <td className="py-3 px-4 text-right text-sm text-ink-700">{item.meta?.quantity || '--'} 张</td>
+                                    <td className="py-3 px-4 text-right text-sm text-gold-600">
+                                      {item.meta?.splitRatio ? `${(item.meta.splitRatio * 100).toFixed(0)}%` : '--'}
+                                    </td>
+                                    <td className="py-3 px-4 text-right font-song font-bold text-bamboo-600">
+                                      +{formatCurrency(item.amount)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="text-center py-16 text-ink-400">
+                      <PieChart size={48} className="mx-auto mb-3 opacity-50" />
+                      <p>暂无票务收入记录</p>
+                    </div>
+                  )}
                 </div>
               ),
             },

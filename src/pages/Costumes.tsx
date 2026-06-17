@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Shirt,
   Crown,
@@ -15,13 +15,14 @@ import {
   Pencil,
   Trash2,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import PageHeader from '@/components/ui/PageHeader';
 import StatCard from '@/components/ui/StatCard';
 import Tabs from '@/components/ui/Tabs';
 import StatusTag from '@/components/ui/StatusTag';
-import { formatDate } from '@/utils/format';
+import { formatDate, formatTime } from '@/utils/format';
 import type { Costume, CostumeCategory, CostumeStatus } from '@/types';
 
 const categoryConfig: Record<CostumeCategory, { icon: typeof Shirt; color: string; label: string }> = {
@@ -53,17 +54,39 @@ interface FormState extends Omit<Costume, 'id'> {
 }
 
 export default function Costumes() {
-  const { costumes, addCostume, updateCostume, deleteCostume } = useAppStore();
+  const {
+    costumes,
+    addCostume,
+    updateCostume,
+    deleteCostume,
+    getPerformancesByCostume,
+    getCostumeConflicts,
+    selectedCostumeId,
+    setSelectedCostumeId,
+  } = useAppStore();
+
   const [activeCategory, setActiveCategory] = useState<CostumeCategory | '全部'>('全部');
   const [searchKeyword, setSearchKeyword] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
+  const [selectedCostume, setSelectedCostume] = useState<Costume | null>(null);
+
+  useEffect(() => {
+    if (selectedCostumeId) {
+      const costume = costumes.find((c) => c.id === selectedCostumeId);
+      if (costume) {
+        setSelectedCostume(costume);
+      }
+      setSelectedCostumeId(null);
+    }
+  }, [selectedCostumeId, costumes, setSelectedCostumeId]);
 
   const openCreate = () => {
     setEditingId(null);
     setForm(emptyForm());
     setModalOpen(true);
+    setSelectedCostume(null);
   };
 
   const openEdit = (item: Costume) => {
@@ -95,6 +118,7 @@ export default function Costumes() {
 
   const handleDelete = (id: string) => {
     deleteCostume(id);
+    setSelectedCostume(null);
   };
 
   const filteredCostumes = costumes.filter((c) => {
@@ -106,6 +130,8 @@ export default function Costumes() {
   const totalStock = costumes.reduce((sum, c) => sum + c.stock, 0);
   const needsRepair = costumes.filter((c) => c.status === '需维修').length;
   const inUse = costumes.filter((c) => c.status === '借出中').length;
+
+  const usagePerformances = selectedCostume ? getPerformancesByCostume(selectedCostume.name) : [];
 
   return (
     <div className="animate-fade-in">
@@ -188,7 +214,11 @@ export default function Costumes() {
                           const catConfig = categoryConfig[item.category];
                           const CatIcon = catConfig.icon;
                           return (
-                            <tr key={item.id} className="border-b border-paper-200 hover:bg-paper-50 transition-colors">
+                            <tr
+                              key={item.id}
+                              onClick={() => setSelectedCostume(item)}
+                              className="border-b border-paper-200 hover:bg-paper-50 transition-colors cursor-pointer"
+                            >
                               <td className="py-4 px-4">
                                 <div className="flex items-center gap-3">
                                   <div className="w-12 h-12 rounded-lg overflow-hidden border border-gold-200 bg-paper-100">
@@ -230,13 +260,13 @@ export default function Costumes() {
                               <td className="py-4 px-4">
                                 <div className="flex items-center gap-2">
                                   <button
-                                    onClick={() => openEdit(item)}
+                                    onClick={(e) => { e.stopPropagation(); openEdit(item); }}
                                     className="p-1.5 rounded-lg text-ink-400 hover:text-gold-600 hover:bg-gold-50 transition-colors"
                                   >
                                     <Pencil size={16} />
                                   </button>
                                   <button
-                                    onClick={() => handleDelete(item.id)}
+                                    onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }}
                                     className="p-1.5 rounded-lg text-ink-400 hover:text-vermilion-600 hover:bg-vermilion-50 transition-colors"
                                   >
                                     <Trash2 size={16} />
@@ -357,6 +387,138 @@ export default function Costumes() {
           ]}
         />
       </div>
+
+      {selectedCostume && !modalOpen && (
+        <div className="fixed inset-0 bg-ink-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-paper rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl chinese-card">
+            <div className="relative">
+              <div className="h-32 bg-gradient-to-br from-gold-500 via-gold-400 to-vermilion-400"></div>
+              <button
+                onClick={() => setSelectedCostume(null)}
+                className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center text-white hover:bg-white/30 transition-colors"
+              >
+                <X size={20} />
+              </button>
+              <div className="absolute top-4 right-16 flex gap-2">
+                <button
+                  onClick={(e) => { e.stopPropagation(); openEdit(selectedCostume); }}
+                  className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center text-white hover:bg-white/30 transition-colors"
+                >
+                  <Pencil size={18} />
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); handleDelete(selectedCostume.id); }}
+                  className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center text-white hover:bg-rouge-500/60 transition-colors"
+                >
+                  <Trash2 size={18} />
+                </button>
+              </div>
+              <div className="absolute -bottom-12 left-8">
+                <div className="w-24 h-24 rounded-xl bg-gold-gradient p-[4px] shadow-lg">
+                  <img
+                    src={selectedCostume.imageUrl}
+                    alt={selectedCostume.name}
+                    className="w-full h-full rounded-lg object-cover border-4 border-white"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="pt-16 px-8 pb-8 overflow-y-auto max-h-[calc(90vh-8rem)]">
+              <div className="flex items-start justify-between mb-6">
+                <div>
+                  <h2 className="font-song text-3xl font-bold text-ink-800">{selectedCostume.name}</h2>
+                  <div className="flex items-center gap-3 mt-2">
+                    <span className={`chinese-tag bg-${categoryConfig[selectedCostume.category].color}-100 text-${categoryConfig[selectedCostume.category].color}-700 px-3 py-1`}>
+                      {selectedCostume.category} · {selectedCostume.subCategory}
+                    </span>
+                    <StatusTag status={selectedCostume.status} type="costume" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 mb-6">
+                <div className="p-4 bg-paper-100 rounded-xl">
+                  <p className="text-sm text-ink-500 mb-1">规格尺寸</p>
+                  <p className="font-song text-lg font-bold text-ink-800">{selectedCostume.size}</p>
+                </div>
+                <div className="p-4 bg-paper-100 rounded-xl">
+                  <p className="text-sm text-ink-500 mb-1">库存数量</p>
+                  <p className={`font-song text-lg font-bold ${selectedCostume.stock > 0 ? 'text-bamboo-600' : 'text-vermilion-600'}`}>
+                    {selectedCostume.stock} 件
+                  </p>
+                </div>
+                <div className="p-4 bg-paper-100 rounded-xl">
+                  <p className="text-sm text-ink-500 mb-1">存放位置</p>
+                  <p className="font-song text-lg font-bold text-ink-800 flex items-center gap-1">
+                    <MapPin size={16} className="text-gold-500" />
+                    {selectedCostume.location}
+                  </p>
+                </div>
+                <div className="p-4 bg-paper-100 rounded-xl">
+                  <p className="text-sm text-ink-500 mb-1">上次保养</p>
+                  <p className="font-song text-lg font-bold text-ink-800 flex items-center gap-1">
+                    <Calendar size={16} className="text-gold-500" />
+                    {formatDate(selectedCostume.lastMaintenance)}
+                  </p>
+                </div>
+              </div>
+
+              {selectedCostume.remark && (
+                <>
+                  <h3 className="font-song text-lg font-bold text-ink-800 mb-3 ornament-left">备注</h3>
+                  <p className="text-ink-600 leading-relaxed mb-6">{selectedCostume.remark}</p>
+                </>
+              )}
+
+              {usagePerformances.length > 0 && (
+                <>
+                  <h3 className="font-song text-lg font-bold text-ink-800 mb-3 ornament-left">被占用场次</h3>
+                  <div className="space-y-3">
+                    {usagePerformances.map((perf) => {
+                      const conflicts = getCostumeConflicts(
+                        selectedCostume.name,
+                        perf.startTime,
+                        perf.endTime,
+                        perf.id
+                      );
+                      return (
+                        <div
+                          key={perf.id}
+                          className={`flex items-center gap-4 p-3 rounded-xl ${
+                            conflicts.length > 0 ? 'bg-amber-50 border border-amber-200' : 'bg-paper-100'
+                          }`}
+                        >
+                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                            conflicts.length > 0 ? 'bg-amber-100' : 'bg-gold-100'
+                          }`}>
+                            {conflicts.length > 0 ? (
+                              <AlertTriangle size={18} className="text-amber-600" />
+                            ) : (
+                              <Shirt size={18} className="text-gold-600" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-song font-bold text-ink-800 truncate">{perf.operaName}</p>
+                            <p className="text-sm text-ink-500 truncate">
+                              {perf.venue} · {formatDate(perf.startTime, true)} {formatTime(perf.startTime)}
+                            </p>
+                            {conflicts.length > 0 && (
+                              <p className="text-xs text-amber-600 mt-1">
+                                ⚠️ 同时段冲突：{conflicts.map(c => c.performanceName).join('、')}
+                              </p>
+                            )}
+                          </div>
+                          <StatusTag status={perf.status} type="performance" />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">

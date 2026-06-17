@@ -1,4 +1,4 @@
-import { useState, ReactNode } from 'react';
+import { useState, ReactNode, Dispatch, SetStateAction } from 'react';
 
 interface TabItem {
   key: string;
@@ -9,10 +9,21 @@ interface TabItem {
 interface TabsProps {
   items: TabItem[];
   defaultKey?: string;
+  activeKey?: string;
+  onChange?: Dispatch<SetStateAction<string>>;
 }
 
-export default function Tabs({ items, defaultKey }: TabsProps) {
-  const [activeKey, setActiveKey] = useState(defaultKey || items[0]?.key);
+export default function Tabs({ items, defaultKey, activeKey: externalActiveKey, onChange }: TabsProps) {
+  const [internalActiveKey, setInternalActiveKey] = useState(defaultKey || items[0]?.key);
+  const activeKey = externalActiveKey ?? internalActiveKey;
+  
+  const setActiveKey = (key: string) => {
+    if (onChange) {
+      onChange(key);
+    } else {
+      setInternalActiveKey(key);
+    }
+  };
 
   return (
     <div>
