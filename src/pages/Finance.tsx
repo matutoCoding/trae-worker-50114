@@ -9,6 +9,8 @@ import {
   Filter,
   Download,
   PieChart,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import PageHeader from '@/components/ui/PageHeader';
@@ -18,7 +20,7 @@ import { formatCurrency, formatDate } from '@/utils/format';
 import type { Tour } from '@/types';
 
 export default function Finance() {
-  const { transactions, tours, getTourStats, getPerformanceSettlementProgress } = useAppStore();
+  const { transactions, tours, getTourStats, getPerformanceSettlementProgress, getTicketsByPerformance } = useAppStore();
   const [selectedTour, setSelectedTour] = useState<string>('all');
 
   const filteredTx = selectedTour === 'all'
@@ -288,6 +290,23 @@ export default function Finance() {
                     Object.entries(incomeByPerformance).map(([perfId, data]) => {
                       const progress = perfId !== 'unknown' ? getPerformanceSettlementProgress(perfId) : null;
                       const isComplete = progress && progress.settled === progress.total;
+
+                      const perfTickets = perfId !== 'unknown' ? getTicketsByPerformance(perfId) : [];
+                      const settledTickets = perfTickets.filter((t) => t.settlementStatus === '已结算');
+                      const totalTicketTiers = perfTickets.length;
+                      const settledTiersFromTx = new Set(data.items.map((i) => `${i.meta?.channel}-${i.meta?.priceTier}`)).size;
+
+                      const totalSettledAmount = data.items.reduce((sum, i) => sum + i.amount, 0);
+                      const expectedAmount = settledTickets.reduce(
+                        (sum, t) => sum + t.price * t.quantitySold * t.splitRatio,
+                        0
+                      );
+                      const totalSettledQuantity = data.items.reduce((sum, i) => sum + (i.meta?.quantity || 0), 0);
+                      const expectedQuantity = settledTickets.reduce((sum, t) => sum + t.quantitySold, 0);
+
+                      const amountMatched = Math.abs(totalSettledAmount - expectedAmount) < 1;
+                      const quantityMatched = totalSettledQuantity === expectedQuantity;
+
                       return (
                         <div key={perfId} className="p-6 bg-paper-50 rounded-xl border border-gold-200">
                           <div className="flex items-start justify-between mb-4">
@@ -309,6 +328,58 @@ export default function Finance() {
                               <p className="font-song text-2xl font-bold text-bamboo-600">{formatCurrency(data.totalAmount)}</p>
                             </div>
                           </div>
+
+                          {perfTickets.length > 0 && (
+                            <div className={`mb-4 p-4 rounded-xl border ${
+                              amountMatched && quantityMatched
+                                ? 'bg-bamboo-50 border-bamboo-200'
+                                : 'bg-amber-50 border-amber-200'
+                            }`}>
+                              <h5 className={`text-sm font-semibold mb-3 flex items-center gap-2 ${
+                                amountMatched && quantityMatched ? 'text-bamboo-700' : 'text-amber-700'
+                              }`}>
+                                {amountMatched && quantityMatched ? (
+                                  <CheckCircle2 size={16} />
+                                ) : (
+                                  <AlertTriangle size={16} />
+                                )}
+                                票务明细核对
+                              </h5>
+                              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                                <div>
+                                  <span className="text-ink-500">票档总数：</span>
+                                  <span className="font-medium text-ink-800">{totalTicketTiers} 档</span>
+                                </div>
+                                <div>
+                                  <span className="text-ink-500">已结算票档：</span>
+                                  <span className={`font-medium ${
+                                    settledTiersFromTx === progress?.settled ? 'text-bamboo-600' : 'text-amber-600'
+                                  }`}>
+                                    {settledTiersFromTx} 档
+                                    {settledTiersFromTx !== progress?.settled && ` (票务记录${progress?.settled}档)`}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-ink-500">已结算数量：</span>
+                                  <span className={`font-medium ${
+                                    quantityMatched ? 'text-bamboo-600' : 'text-amber-600'
+                                  }`}>
+                                    {totalSettledQuantity} 张
+                                    {!quantityMatched && ` (票务记录${expectedQuantity}张)`}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-ink-500">应到账金额：</span>
+                                  <span className={`font-medium ${
+                                    amountMatched ? 'text-bamboo-600' : 'text-amber-600'
+                                  }`}>
+                                    {formatCurrency(expectedAmount)}
+                                    {!amountMatched && ` (已到${formatCurrency(totalSettledAmount)})`}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
 
                           <div className="overflow-x-auto">
                             <table className="w-full">

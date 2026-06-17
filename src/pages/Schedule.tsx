@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -18,6 +18,9 @@ import {
   Shirt,
   Link as LinkIcon,
   Plus,
+  FileText,
+  CheckCircle2,
+  Phone,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import PageHeader from '@/components/ui/PageHeader';
@@ -65,6 +68,7 @@ export default function Schedule() {
     getStaffConflicts, getCostumeConflicts,
     getStaffById, getCostumeById,
     setSelectedStaffId, setSelectedCostumeId,
+    selectedPerformanceId, setSelectedPerformanceId,
   } = useAppStore();
 
   const today = new Date();
@@ -74,6 +78,7 @@ export default function Schedule() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [activeFormTab, setActiveFormTab] = useState('cast');
+  const [showExecutionOrder, setShowExecutionOrder] = useState(false);
 
   const [formOperaId, setFormOperaId] = useState('');
   const [formStartTime, setFormStartTime] = useState('');
@@ -198,6 +203,20 @@ export default function Schedule() {
     acc[costume.category].push(costume);
     return acc;
   }, {} as Record<string, typeof costumes>);
+
+  const sortedUpcoming = [...upcoming].sort((a, b) =>
+    new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+  );
+
+  useEffect(() => {
+    if (selectedPerformanceId) {
+      const perf = performances.find((p) => p.id === selectedPerformanceId);
+      if (perf) {
+        openEdit(perf);
+      }
+      setSelectedPerformanceId(null);
+    }
+  }, [selectedPerformanceId, performances, setSelectedPerformanceId]);
 
   const addCasting = () => {
     const now = Date.now();
@@ -330,8 +349,13 @@ export default function Schedule() {
 
     if (editingId) {
       updatePerformance(perf);
+      setSelectedPerformance(perf);
     } else {
       addPerformance(perf);
+      const d = new Date(perf.startTime);
+      setCurrentYear(d.getFullYear());
+      setCurrentMonth(d.getMonth());
+      setTimeout(() => setSelectedPerformance(perf), 50);
     }
     setShowForm(false);
   };
@@ -355,6 +379,82 @@ export default function Schedule() {
         <StatCard title="待演场次" value={upcoming.length} icon={Clock} color="gold" />
         <StatCard title="巡演城市" value={new Set(upcoming.map((p) => p.city)).size} icon={MapPin} color="bamboo" />
         <StatCard title="参演人员" value={`${uniqueParticipants.size}人`} icon={Users} color="indigo" />
+      </div>
+
+      <div className="chinese-card p-6 mb-8">
+        <h2 className="font-song text-xl font-bold text-ink-800 mb-6 ornament-left">
+          即将演出
+        </h2>
+        {sortedUpcoming.length > 0 ? (
+          <div className="space-y-3 max-h-80 overflow-y-auto">
+            {sortedUpcoming.slice(0, 8).map((perf) => {
+              const hasMissing = perf.castings.length === 0 || perf.band.length === 0 || perf.techRequirements.length === 0;
+              return (
+                <div
+                  key={perf.id}
+                  className={`p-4 rounded-xl border transition-all hover:shadow-md cursor-pointer ${
+                    hasMissing
+                      ? 'bg-amber-50 border-amber-200 hover:bg-amber-100'
+                      : 'bg-paper-50 border-gold-200 hover:bg-gold-50'
+                  }`}
+                  onClick={() => setSelectedPerformance(perf)}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <div className={`w-14 h-14 rounded-xl flex flex-col items-center justify-center ${
+                        hasMissing ? 'bg-amber-100' : 'bg-vermilion-100'
+                      }`}>
+                        <span className={`text-xs font-medium ${
+                          hasMissing ? 'text-amber-600' : 'text-vermilion-600'
+                        }`}>
+                          {new Date(perf.startTime).getMonth() + 1}月
+                        </span>
+                        <span className={`text-xl font-bold ${
+                          hasMissing ? 'text-amber-700' : 'text-vermilion-700'
+                        }`}>
+                          {new Date(perf.startTime).getDate()}
+                        </span>
+                      </div>
+                      <div>
+                        <h3 className="font-song text-lg font-bold text-ink-800 flex items-center gap-2">
+                          {perf.operaName}
+                          {hasMissing && (
+                            <span className="chinese-tag bg-amber-100 text-amber-700 text-xs">
+                              待补排
+                            </span>
+                          )}
+                        </h3>
+                        <p className="text-sm text-ink-500 mt-1 flex items-center gap-3">
+                          <span className="flex items-center gap-1">
+                            <Clock size={14} />
+                            {formatTime(perf.startTime)}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <MapPin size={14} />
+                            {perf.city} · {perf.venue}
+                          </span>
+                          <StatusTag status={perf.status} type="performance" />
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="text-right text-sm text-ink-500">
+                        <p>{perf.castings.length} 演员</p>
+                        <p>{perf.band.length} 乐师</p>
+                      </div>
+                      <Pencil size={18} className="text-ink-400" />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-center py-12 text-ink-400">
+            <Calendar size={48} className="mx-auto mb-3 opacity-50" />
+            <p>暂无待演场次</p>
+          </div>
+        )}
       </div>
 
       <div className="chinese-card p-6 mb-8">
@@ -428,7 +528,7 @@ export default function Schedule() {
           <div className="bg-paper rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-2xl chinese-card">
             <div className="bg-vermilion-gradient p-6 text-white relative">
               <button
-                onClick={() => setSelectedPerformance(null)}
+                onClick={() => { setSelectedPerformance(null); setShowExecutionOrder(false); }}
                 className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center hover:bg-white/30 transition-colors"
               >
                 <X size={20} />
@@ -450,6 +550,14 @@ export default function Schedule() {
                 </div>
               </div>
               <div className="absolute top-4 right-16 flex gap-2">
+                <button
+                  onClick={() => setShowExecutionOrder(true)}
+                  className="px-3 py-1.5 rounded-full bg-white/20 backdrop-blur-sm flex items-center gap-1.5 hover:bg-white/30 transition-colors text-sm font-medium"
+                  title="生成演出执行单"
+                >
+                  <FileText size={16} />
+                  执行单
+                </button>
                 <button
                   onClick={() => openEdit(selectedPerformance)}
                   className="w-9 h-9 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center hover:bg-white/30 transition-colors"
@@ -800,6 +908,171 @@ export default function Schedule() {
                   },
                 ]}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedPerformance && showExecutionOrder && (
+        <div className="fixed inset-0 bg-ink-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-paper rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden shadow-2xl chinese-card">
+            <div className="bg-bamboo-gradient p-6 text-white relative">
+              <button
+                onClick={() => setShowExecutionOrder(false)}
+                className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center hover:bg-white/30 transition-colors"
+              >
+                <X size={20} />
+              </button>
+              <div className="flex items-center gap-3 mb-2">
+                <FileText size={24} />
+                <h2 className="font-song text-2xl font-bold">演出执行单</h2>
+              </div>
+              <p className="text-white/90">{selectedPerformance.operaName} · {formatDate(selectedPerformance.startTime, true)}</p>
+            </div>
+            <div className="p-6 overflow-y-auto max-h-[calc(90vh-7rem)] space-y-6">
+              <div className="p-4 bg-gold-50 rounded-xl border border-gold-200">
+                <h3 className="font-song text-lg font-bold text-ink-800 mb-3 flex items-center gap-2">
+                  <MapPin size={18} className="text-vermilion-600" />
+                  基本信息
+                </h3>
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <span className="text-ink-500">场馆：</span>
+                    <span className="font-medium text-ink-800">{selectedPerformance.city} · {selectedPerformance.venue}</span>
+                  </div>
+                  <div>
+                    <span className="text-ink-500">演出时间：</span>
+                    <span className="font-medium text-ink-800">{formatDate(selectedPerformance.startTime, true)} - {formatTime(selectedPerformance.endTime)}</span>
+                  </div>
+                  <div>
+                    <span className="text-ink-500">到场时间：</span>
+                    <span className="font-medium text-ink-800">演出前 3 小时</span>
+                  </div>
+                  <div>
+                    <span className="text-ink-500">场馆联系人：</span>
+                    <span className="font-medium text-ink-800">王经理 13800138000</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 bg-paper-50 rounded-xl border border-gold-200">
+                <h3 className="font-song text-lg font-bold text-ink-800 mb-3 flex items-center gap-2">
+                  <Users size={18} className="text-indigo-600" />
+                  演员妆造清单
+                </h3>
+                {selectedPerformance.castings.length > 0 ? (
+                  <div className="space-y-3">
+                    {selectedPerformance.castings.map((cast, idx) => (
+                      <div key={cast.id} className="flex items-start gap-3 p-3 bg-white rounded-lg border border-gold-100">
+                        <CheckCircle2 size={20} className="text-gold-400 mt-0.5 flex-shrink-0" />
+                        <div className="flex-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-ink-800">{idx + 1}. {cast.staffName}</span>
+                            <span className="chinese-tag bg-vermilion-100 text-vermilion-700 text-xs">饰 {cast.role}</span>
+                          </div>
+                          <div className="text-sm text-ink-600 mt-1 grid grid-cols-3 gap-2">
+                            <span className="flex items-center gap-1"><Palette size={14} /> 化妆：{cast.makeupArtist}</span>
+                            <span className="flex items-center gap-1"><Clock size={14} /> {cast.makeupTime}</span>
+                            <span className="flex items-center gap-1"><Shirt size={14} /> {cast.costumes.join('、') || '无'}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-ink-400 text-center py-4">暂无演员安排</p>
+                )}
+              </div>
+
+              <div className="p-4 bg-paper-50 rounded-xl border border-gold-200">
+                <h3 className="font-song text-lg font-bold text-ink-800 mb-3 flex items-center gap-2">
+                  <Music size={18} className="text-bamboo-600" />
+                  乐队成员清单
+                </h3>
+                {selectedPerformance.band.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedPerformance.band.map((member, idx) => (
+                      <div key={member.id} className="flex items-center gap-3 p-3 bg-white rounded-lg border border-gold-100">
+                        <CheckCircle2 size={20} className="text-gold-400 flex-shrink-0" />
+                        <span className="font-medium text-ink-800">{idx + 1}. {member.staffName}</span>
+                        <span className="chinese-tag bg-indigo-100 text-indigo-700 text-xs">{member.part}</span>
+                        <span className="chinese-tag bg-bamboo-100 text-bamboo-700 text-xs">{member.instrument}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-ink-400 text-center py-4">暂无乐队安排</p>
+                )}
+              </div>
+
+              <div className="p-4 bg-paper-50 rounded-xl border border-gold-200">
+                <h3 className="font-song text-lg font-bold text-ink-800 mb-3 flex items-center gap-2">
+                  <Lightbulb size={18} className="text-gold-600" />
+                  舞台技术清单
+                </h3>
+                {selectedPerformance.techRequirements.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    {techCategories.map((cat) => {
+                      const items = selectedPerformance.techRequirements.filter((t) => t.category === cat);
+                      return (
+                        <div key={cat} className="p-3 bg-white rounded-lg border border-gold-100">
+                          <p className="text-sm font-semibold text-ink-700 mb-2">{cat}</p>
+                          {items.length > 0 ? (
+                            <div className="space-y-1">
+                              {items.map((item, idx) => (
+                                <div key={item.id} className="flex items-center gap-2 text-sm">
+                                  <CheckCircle2 size={16} className="text-gold-400" />
+                                  <span className="text-ink-700">{item.name}</span>
+                                  <span className="text-ink-500">×{item.quantity}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-ink-400">无</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-sm text-ink-400 text-center py-4">暂无技术配置</p>
+                )}
+              </div>
+
+              <div className="p-4 bg-paper-50 rounded-xl border border-gold-200">
+                <h3 className="font-song text-lg font-bold text-ink-800 mb-3 flex items-center gap-2">
+                  <Shirt size={18} className="text-vermilion-600" />
+                  行头道具汇总
+                </h3>
+                {allCostumesInUse.length > 0 ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    {allCostumesInUse.map((c, idx) => (
+                      <div key={idx} className="flex items-center gap-2 p-2 bg-white rounded-lg border border-gold-100 text-sm">
+                        <CheckCircle2 size={16} className="text-gold-400" />
+                        <span className="text-ink-700">{c}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-ink-400 text-center py-4">暂无行头安排</p>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-gold-200">
+                <button
+                  onClick={() => setShowExecutionOrder(false)}
+                  className="px-6 py-2 chinese-btn-secondary"
+                >
+                  关闭
+                </button>
+                <button
+                  onClick={() => window.print()}
+                  className="px-6 py-2 chinese-btn flex items-center gap-2"
+                >
+                  <FileText size={16} />
+                  打印执行单
+                </button>
+              </div>
             </div>
           </div>
         </div>

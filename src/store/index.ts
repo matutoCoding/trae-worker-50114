@@ -91,6 +91,18 @@ interface AppState {
   getPerformancesByCostume: (costumeName: string) => Performance[];
   getTourResourceSchedule: (tourId: string) => TourResourceSchedule;
   getPerformanceSettlementProgress: (performanceId: string) => { total: number; settled: number; percent: number };
+  getTourMissingResources: (tourId: string) => {
+    missing: {
+      performanceId: string;
+      performanceName: string;
+      date: string;
+      city: string;
+      venue: string;
+      issues: string[];
+    }[];
+    byCity: Record<string, number>;
+    byVenue: Record<string, number>;
+  };
 }
 
 export const useAppStore = create<AppState>()(
@@ -368,6 +380,60 @@ export const useAppStore = create<AppState>()(
           endDate: tour.endDate,
           dailyUsage: days,
         };
+      },
+
+      getTourMissingResources: (tourId) => {
+        const state = get();
+        const perfs = state.getPerformancesByTour(tourId);
+        const missing: {
+          performanceId: string;
+          performanceName: string;
+          date: string;
+          city: string;
+          venue: string;
+          issues: string[];
+        }[] = [];
+        const byCity: Record<string, number> = {};
+        const byVenue: Record<string, number> = {};
+
+        perfs.forEach((perf) => {
+          const issues: string[] = [];
+
+          const hasLeadMusician = perf.band.some((b) => b.part === '主奏');
+          if (perf.band.length === 0) {
+            issues.push('未安排乐队');
+          } else if (!hasLeadMusician) {
+            issues.push('缺少主奏乐师');
+          }
+
+          const allCostumes = perf.castings.flatMap((c) => c.costumes);
+          if (allCostumes.length === 0) {
+            issues.push('未安排行头道具');
+          }
+
+          if (perf.techRequirements.length === 0) {
+            issues.push('舞台技术清单为空');
+          }
+
+          if (perf.castings.length === 0) {
+            issues.push('未安排演员');
+          }
+
+          if (issues.length > 0) {
+            missing.push({
+              performanceId: perf.id,
+              performanceName: perf.operaName,
+              date: perf.startTime,
+              city: perf.city,
+              venue: perf.venue,
+              issues,
+            });
+            byCity[perf.city] = (byCity[perf.city] || 0) + 1;
+            byVenue[perf.venue] = (byVenue[perf.venue] || 0) + 1;
+          }
+        });
+
+        return { missing, byCity, byVenue };
       },
     }),
     {
